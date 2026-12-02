@@ -149,7 +149,11 @@ function vLogin(msg) {
   <label class="w">Contraseña<input name="p" type="password" autocomplete="current-password" required></label>
   <div class="w"><button class="pri" style="width:100%">Entrar</button></div></form>`;
   $('#fl').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
-    try { const u = e.target.u.value.trim().toLowerCase(); await signInWithEmailAndPassword(auth, u.includes('@') ? u : u + '@' + DOMINIO_USUARIOS, e.target.p.value) } catch (err) { b.disabled = false; toast('Usuario o contraseña incorrectos') } };
+    const u = e.target.u.value.trim().toLowerCase(); try { await signInWithEmailAndPassword(auth, u.includes('@') ? u : u + '@' + DOMINIO_USUARIOS, e.target.p.value) } catch (err) { b.disabled = false; console.error(err);
+      const M = { 'auth/invalid-credential': 'Usuario o contraseña incorrectos (o el usuario no existe en ESTE proyecto de Firebase).', 'auth/wrong-password': 'Contraseña incorrecta.', 'auth/user-not-found': 'Ese usuario no existe en este proyecto de Firebase.',
+        'auth/invalid-email': 'Usuario no válido.', 'auth/operation-not-allowed': 'Falta habilitar "Correo electrónico/contraseña" en Firebase → Authentication.', 'auth/unauthorized-domain': 'Este dominio no está autorizado: agréguelo en Firebase → Authentication → Configuración → Dominios autorizados.',
+        'auth/invalid-api-key': 'La firebaseConfig pegada en index.html no es válida.', 'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'La firebaseConfig pegada en index.html no es válida.', 'auth/too-many-requests': 'Demasiados intentos. Espere unos minutos.', 'auth/network-request-failed': 'Sin conexión a internet.' };
+      vLogin((M[err.code] || 'No se pudo ingresar') + ' [' + (err.code || err.message) + '] · Usuario enviado: ' + (u.includes('@') ? u : u + '@' + DOMINIO_USUARIOS)) } };
 }
 onAuthStateChanged(auth, async u => {
   S.subs.forEach(f => f()); S.subs = [];
