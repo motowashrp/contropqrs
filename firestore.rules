@@ -1,0 +1,57 @@
+rules_version = '2';
+// Reglas de seguridad - Control de PQR Alumbrado Público
+// Roles (colección usuarios/{uid}.rol): director | administrativo | cuadrilla
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() { return request.auth != null; }
+    function rol() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol; }
+    function es(r) { return autenticado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && rol() == r; }
+    function oficina() { return es('director') || es('administrativo'); }
+    function equipo() { return oficina() || es('cuadrilla'); }
+    function cambia() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // Usuarios: cada uno lee su propio rol; solo se crean desde la consola de Firebase
+    match /usuarios/{uid} {
+      allow read: if autenticado() && (request.auth.uid == uid || es('director'));
+      allow write: if false;
+    }
+
+    // Configuración (plazos, barrios): todos leen, solo el director cambia
+    match /config/{id} {
+      allow read: if equipo();
+      allow write: if es('director');
+    }
+
+    // Consecutivos de radicado
+    match /contadores/{id} {
+      allow read, write: if oficina();
+    }
+
+    // Jornadas de grúa: solo el director las programa
+    match /jornadas/{id} {
+      allow read: if equipo();
+      allow write: if es('director');
+    }
+
+    match /pqrs/{id} {
+      allow read: if equipo();
+      allow create: if oficina()
+        && request.resource.data.radicado is string
+        && request.resource.data.estado == 'Recibida';
+      allow delete: if es('director');
+
+      allow update: if es('director')
+        // Administrativo: edita y registra atención, pero no programa ni anula
+        || (es('administrativo')
+            && !cambia().hasAny(['fechaProgramada', 'jornadaId', 'radicado', 'origen', 'koboId'])
+            && (request.resource.data.estado == resource.data.estado
+                || request.resource.data.estado in ['Atendida', 'No solucionada']))
+        // Cuadrilla: solo marca atendida o no solucionada lo que está programado
+        || (es('cuadrilla')
+            && resource.data.estado == 'Programada'
+            && request.resource.data.estado in ['Atendida', 'No solucionada']
+            && cambia().hasOnly(['estado', 'fechaAtencion', 'motivoNoSolucion', 'historial', 'actualizado']));
+    }
+  }
+}

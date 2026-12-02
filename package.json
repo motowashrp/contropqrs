@@ -1,0 +1,8 @@
+{
+  "name": "control-pqr-alumbrado",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jose": "^5.9.6"
+  }
+}

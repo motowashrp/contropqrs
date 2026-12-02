@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control PQR · Alumbrado Público</title>
+<meta name="theme-color" content="#13414f">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0e1418);--card:light-dark(#fff,#172026);--ink:light-dark(#13212a,#e6edf0);--mut:light-dark(#5a6a74,#97a8b2);--line:light-dark(#dbe2e5,#28353d);--brand:#13414f;--acc:#ffd23f;--red:light-dark(#b8322a,#ff7d6e);--amb:light-dark(#9a6410,#f4c25a);--ok:light-dark(#1d7449,#62d39c);--soft:light-dark(#eef2f3,#1d282f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--brand);color:#fff;padding:12px max(4vw,14px) 0}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1180px;margin:auto}
+.top h1{font-size:19px;line-height:1.15;margin:0;font-weight:800;flex:1}.top small{display:block;font-weight:400;font-size:13px;opacity:.8}
+.chip{font-size:13px;background:rgba(255,255,255,.14);border-radius:99px;padding:5px 12px;white-space:nowrap}
+.chip button{background:none;border:0;color:#fff;text-decoration:underline;min-height:0;padding:0 0 0 8px;font-size:13px}
+nav{display:flex;gap:2px;overflow-x:auto;max-width:1180px;margin:8px auto 0}
+nav a{color:#fff;opacity:.75;text-decoration:none;padding:10px 14px;font-weight:600;font-size:15px;border-bottom:3px solid transparent;flex:none}
+nav a.on{opacity:1;border-color:var(--acc)}
+main{max-width:1180px;margin:auto;padding:18px max(4vw,14px) 90px}
+h2{font-size:23px;margin:4px 0 14px;line-height:1.15}h3{font-size:17px;margin:22px 0 8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
+.kpi b{display:block;font-size:32px;line-height:1;font-weight:800}.kpi span{font-size:14px;color:var(--mut)}
+.kpi.r b{color:var(--red)}.kpi.a b{color:var(--amb)}.kpi.g b{color:var(--ok)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.bar>input,.bar>select{flex:1 1 150px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:10px 11px;width:100%}
+textarea{min-height:80px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid #3a9bb8;outline-offset:1px}
+button{font:inherit;font-weight:600;font-size:15px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1b1b1b}button.dk{background:var(--brand);border-color:var(--brand);color:#fff}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.sm{min-height:36px;padding:6px 12px;font-size:14px}
+button:disabled{opacity:.5;cursor:default}
+.list{display:grid;gap:8px}
+.item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
+.item.r{border-left-color:var(--red)}.item.a{border-left-color:var(--amb)}.item.g{border-left-color:var(--ok)}
+.item .l1{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}.item .l1 b{font-size:16px}.meta{color:var(--mut);font-size:14px}
+.tag{font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft);white-space:nowrap}
+.tag.r{color:var(--red)}.tag.a{color:var(--amb)}.tag.g{color:var(--ok)}.tag.b{color:#2f7fa0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px}
+.empty{color:var(--mut);padding:18px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+.note{background:var(--soft);border-radius:10px;padding:12px 14px;font-size:14.5px;margin-bottom:14px}
+.ov{position:fixed;inset:0;background:rgba(5,12,16,.55);display:flex;align-items:flex-start;justify-content:center;padding:4vh 10px;overflow-y:auto;z-index:20}
+.dlg{background:var(--bg);border-radius:14px;width:min(720px,100%);padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.35)}.dlg h2{margin-top:0}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px 12px}
+.f label{display:grid;gap:4px;font-size:13.5px;color:var(--mut);font-weight:600}.f .w{grid-column:1/-1}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;padding:9px 14px;background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
+.seg input{width:18px;height:18px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}.acts .sp{flex:1}
+.hist{font-size:14px;color:var(--mut);margin:0;padding-left:18px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#13212a;color:#fff;padding:10px 18px;border-radius:99px;font-size:14.5px;z-index:40;max-width:92vw}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--card)}th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}th{font-size:13px;color:var(--mut)}
+.scroll{overflow-x:auto}
+.login{max-width:380px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
+.chk{width:24px;height:24px;flex:none}
+.big{font-size:17px;padding:14px 18px}
+@media(max-width:600px){.top h1{font-size:16px}h2{font-size:20px}.kpi b{font-size:26px}}
+</style></head><body>
+<header><div class="top"><h1>Control de PQR<small>Alumbrado Público · San Sebastián de Mariquita</small></h1><span class="chip" id="who" hidden></span></div><nav id="nav"></nav></header>
+<main id="main"><p class="empty">Cargando…</p></main>
+<div id="ovl"></div>
+<script type="module">
+/* =====================================================================
+   1) PEGUE AQUÍ LA CONFIGURACIÓN DE SU PROYECTO FIREBASE
+   (Consola Firebase → Configuración del proyecto → Tus apps → Web)
+   ===================================================================== */
+const firebaseConfig = {
+  apiKey: "PEGAR_AQUI",
+  authDomain: "PEGAR_AQUI.firebaseapp.com",
+  projectId: "PEGAR_AQUI",
+  storageBucket: "PEGAR_AQUI.appspot.com",
+  messagingSenderId: "PEGAR_AQUI",
+  appId: "PEGAR_AQUI"
+};
+const MUNICIPIO = 'San Sebastián de Mariquita, Tolima';
+/* Usuarios por cargo: en Firebase se crean como  director@pqr.local, administrativo@pqr.local, cuadrilla@pqr.local
+   y aquí basta escribir el cargo. Si escribe un correo completo, se usa tal cual. */
+const DOMINIO_USUARIOS = 'pqr.local';
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, updateDoc, deleteDoc, setDoc, onSnapshot, query, orderBy, limit, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+
+/* ---------------- utilidades ---------------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const hoy = () => iso(new Date());
+const pd = s => { const [a, b, c] = String(s).split('-').map(Number); return new Date(a, (b || 1) - 1, c || 1) };
+const fmt = s => { if (!s) return ''; const d = pd(s); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() };
+const ahora = () => { const d = new Date(); return iso(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) };
+function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3500) }
+
+/* Festivos de Colombia (Ley 51 de 1983) y días hábiles */
+const fc = {};
+function pascua(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da) }
+const lunes = d => { const x = new Date(d); while (x.getDay() !== 1) x.setDate(x.getDate() + 1); return x };
+const mas = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x };
+function festivos(y) { if (fc[y]) return fc[y]; const s = new Set();
+  [[1, 1], [5, 1], [7, 20], [8, 7], [12, 8], [12, 25]].forEach(([m, d]) => s.add(iso(new Date(y, m - 1, d))));
+  [[1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11]].forEach(([m, d]) => s.add(iso(lunes(new Date(y, m - 1, d)))));
+  const p = pascua(y); s.add(iso(mas(p, -3))); s.add(iso(mas(p, -2))); [39, 60, 68].forEach(n => s.add(iso(lunes(mas(p, n)))));
+  return fc[y] = s }
+const habil = d => d.getDay() !== 0 && d.getDay() !== 6 && !festivos(d.getFullYear()).has(iso(d));
+function sumarHabiles(f, n) { let d = pd(f), c = 0; while (c < n) { d = mas(d, 1); if (habil(d)) c++ } return iso(d) }
+function habilesEntre(a, b) { let d1 = pd(a), d2 = pd(b), s = 1; if (d2 < d1) { [d1, d2] = [d2, d1]; s = -1 } let c = 0, d = new Date(d1); while (d < d2) { d = mas(d, 1); if (habil(d)) c++ } return c * s }
+
+/* ---------------- catálogos ---------------- */
+const TIPOS = ['Petición', 'Queja', 'Reclamo', 'Sugerencia', 'Denuncia', 'Solicitud de expansión', 'Solicitud de modernización', 'Solicitud de documentos o información', 'Consulta'];
+const TIPO_FALLA = 'Falla recorrido nocturno';
+const CANALES = ['Presencial', 'Escrito radicado', 'Correo electrónico', 'Teléfono', 'WhatsApp', 'Remitido por Alcaldía', 'Remitido por interventoría', 'Otro'];
+const TECNO = ['LED', 'Sodio', 'No sabe'];
+const ABIERTOS = ['Recibida', 'Programada', 'No solucionada'];
+const MOTIVOS = ['Requiere grúa', 'Requiere material', 'Depende de un tercero (red, poda, obra)', 'No se encontró la dirección', 'Otro'];
+const BARRIOS = ["Antiguo Fernández","Antiguo Matadero","Antonio Galán","Artemio de Jesús Caviedes","Bocaneme I","Bosques de la Hacienda","Buena Vista","Callejón San Pedro","Carlos Alberto Rubio","Centro","Ciudadela Comunitaria","Comunitaria San Sebastián","Condominio El Remanso","Condominio Mariquita Real","Conjunto Bosques de la Estancia","Conjunto Los Mangostinos","El Bosque","El Carmen","El Divino Niño","El Dorado","El Encanto","El Jardín","El Oasis","El Poblado","El Porvenir","El Rodeo","El Triunfo","Getsemaní - Canelos","Honorio Moreno","Inv. Puerto Amor","Inv. William Rubio","José Celestino Mutis","Juan XXIII","La Arenera","La Concordia","La Ermita","La Estación","La Paz","Las Palmeras","Los Álamos","Los Comuneros","Los Pinos","Los Sauces","Mariquita 2000","Milcíades Garavito","Mujeres Solidarias","Nuevo Fernández","Nuevo Horizonte","Portal San Sebastián","Porvenir 2","Primera de Mayo","Protecho","Protecho 2","Quintas de San Pedro","San Lorenzo","Santa Lucía","Telecom","Turbay Ayala","Urbanización San Carlos","Villa Cecilia","Villa del Lago","Villa del Sol","Villa Esperanza","Villa Glacial","Villa Holanda","Villa Janeth","Villa Magisterial","Villa Marqueta","Villa Kolping","Yuldama","Vía La Gaviota","La Tijera"];
+const DEF = { plazos: { 'Petición': 15, 'Queja': 15, 'Reclamo': 15, 'Sugerencia': 15, 'Denuncia': 15, 'Solicitud de expansión': 15, 'Solicitud de modernización': 15, 'Solicitud de documentos o información': 10, 'Consulta': 30 }, plazoFalla: 5, plazoFallaLed: 15, alerta: 3, barriosExtra: [] };
+const ROLES = { director: 'Director', administrativo: 'Administrativo', cuadrilla: 'Cuadrilla' };
+
+/* ---------------- estado ---------------- */
+const S = { user: null, rol: null, nombre: '', pqrs: [], jornadas: [], cfg: { ...DEF }, f: { q: '', est: 'abiertas', origen: '', barrio: '' }, sel: new Set(), subs: [] };
+const cfg = () => ({ ...DEF, ...S.cfg, plazos: { ...DEF.plazos, ...(S.cfg.plazos || {}) } });
+const es = (...r) => r.includes(S.rol);
+const barrios = () => [...BARRIOS, ...(cfg().barriosExtra || [])].sort((a, b) => a.localeCompare(b, 'es'));
+function plazoDe(p) { const c = cfg(); if (p.tipo === TIPO_FALLA) return p.requiereGrua ? +c.plazoFallaLed : +c.plazoFalla; return +(c.plazos[p.tipo] ?? 15) }
+
+/* Situación de vencimiento */
+function sem(p) {
+  if (p.estado === 'Anulada') return { c: '', t: 'Anulada' };
+  if (p.estado === 'Trasladada') return { c: 'g', t: 'Trasladada' };
+  if (p.estado === 'Atendida') { const ok = !p.vence || (p.fechaAtencion || '') <= p.vence; return { c: ok ? 'g' : 'a', t: ok ? 'Atendida a tiempo' : 'Atendida fuera de término' } }
+  if (!p.vence) return { c: '', t: p.estado };
+  const r = habilesEntre(hoy(), p.vence); const al = +cfg().alerta;
+  if (r < 0) return { c: 'r', t: 'Vencida hace ' + (-r) + ' d. háb.', r };
+  if (r <= al) return { c: 'a', t: r === 0 ? 'Vence hoy' : 'Vence en ' + r + ' d. háb.', r };
+  return { c: '', t: 'Vence en ' + r + ' d. háb.', r };
+}
+const abierta = p => ABIERTOS.includes(p.estado);
+const urg = (a, b) => (a.vence || '9').localeCompare(b.vence || '9');
+
+/* ---------------- autenticación ---------------- */
+function vLogin(msg) {
+  $('#nav').innerHTML = ''; $('#who').hidden = true;
+  $('#main').innerHTML = `<form class="login f" id="fl"><h2 class="w" style="margin:0">Ingresar</h2>${msg ? `<p class="w note">${esc(msg)}</p>` : ''}
+  <label class="w">Usuario<input name="u" autocomplete="username" autocapitalize="none" placeholder="director, administrativo o cuadrilla" required></label>
+  <label class="w">Contraseña<input name="p" type="password" autocomplete="current-password" required></label>
+  <div class="w"><button class="pri" style="width:100%">Entrar</button></div></form>`;
+  $('#fl').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+    try { const u = e.target.u.value.trim().toLowerCase(); await signInWithEmailAndPassword(auth, u.includes('@') ? u : u + '@' + DOMINIO_USUARIOS, e.target.p.value) } catch (err) { b.disabled = false; toast('Usuario o contraseña incorrectos') } };
+}
+onAuthStateChanged(auth, async u => {
+  S.subs.forEach(f => f()); S.subs = [];
+  if (!u) { S.user = null; vLogin(); return }
+  S.user = u;
+  try { const s = await getDoc(doc(db, 'usuarios', u.uid)); if (!s.exists()) { vLogin('Este usuario no tiene rol asignado. UID: ' + u.uid); await signOut(auth); return } S.rol = s.data().rol; S.nombre = s.data().nombre || u.email }
+  catch (e) { vLogin('No se pudo leer el rol del usuario. Revise las reglas de Firestore.'); return }
+  $('#who').hidden = false; $('#who').innerHTML = esc(S.nombre) + ' · ' + esc(ROLES[S.rol] || S.rol) + '<button id="salir">Salir</button>';
+  $('#salir').onclick = () => signOut(auth);
+  iniciarDatos();
+});
+
+/* ---------------- datos ---------------- */
+let listo = 0;
+function iniciarDatos() {
+  listo = 0; $('#main').innerHTML = '<p class="empty">Cargando datos…</p>';
+  const t = setTimeout(() => { if (listo < 2) toast('Sin conexión: se muestran los datos guardados en este equipo') }, 10000);
+  const ok = () => { listo++; if (listo >= 2) clearTimeout(t); render() };
+  const err = e => { console.error(e); toast('Error leyendo datos: ' + (e.code || e.message)) };
+  S.subs.push(onSnapshot(doc(db, 'config', 'general'), s => { S.cfg = s.exists() ? s.data() : {}; render() }, err));
+  S.subs.push(onSnapshot(query(collection(db, 'pqrs'), orderBy('fechaRecibido', 'desc'), limit(3000)), s => { S.pqrs = s.docs.map(d => ({ id: d.id, ...d.data() })); ok() }, err));
+  S.subs.push(onSnapshot(query(collection(db, 'jornadas'), orderBy('fecha', 'desc'), limit(200)), s => { S.jornadas = s.docs.map(d => ({ id: d.id, ...d.data() })); ok() }, err));
+}
+
+/* ---------------- navegación ---------------- */
+const VISTAS = {
+  director: [['tablero', 'Tablero'], ['pqr', 'PQR'], ['programar', 'Programar'], ['grua', 'Grúa'], ['cuadrilla', 'Vista cuadrilla'], ['config', 'Configuración']],
+  administrativo: [['pqr', 'PQR'], ['radicar', 'Radicar'], ['tablero', 'Tablero']],
+  cuadrilla: [['cuadrilla', 'Programadas']]
+};
+const vista = () => { const v = (location.hash || '').slice(1); const ok = (VISTAS[S.rol] || []).map(x => x[0]); return ok.includes(v) ? v : ok[0] };
+addEventListener('hashchange', () => { S.sel.clear(); render() });
+function render() {
+  if (!S.user || !S.rol) return;
+  const v = vista();
+  $('#nav').innerHTML = (VISTAS[S.rol] || []).map(([k, t]) => `<a href="#${k}" class="${k === v ? 'on' : ''}">${t}</a>`).join('');
+  if (listo < 2) return;
+  if (v === 'radicar') { formPqr(null); location.hash = 'pqr'; return }
+  $('#main').innerHTML = ({ tablero: vTablero, pqr: vPqr, programar: vProgramar, grua: vGrua, cuadrilla: vCuadrilla, config: vConfig })[v]();
+  bind();
+}
+
+/* ---------------- tarjetas ---------------- */
+function item(p, extra = '') {
+  const s = sem(p);
+  return `<div class="item ${s.c}" data-p="${esc(p.id)}"><div class="l1">${extra}<b>${esc(p.radicado)}</b><span class="tag">${esc(p.tipo)}</span><span class="tag ${s.c}">${esc(s.t)}</span>${p.requiereGrua ? '<span class="tag b">Grúa</span>' : ''}</div>
+  <div>${esc(p.direccion)}${p.barrio ? ' · ' + esc(p.barrio) : ''}${p.codigo ? ' · ' + esc(p.codigo) : ''}</div>
+  <div class="meta">${fmt(p.fechaRecibido)} · ${esc(p.estado)}${p.fechaProgramada ? ' · programada ' + fmt(p.fechaProgramada) : ''}${p.tecnologia ? ' · ' + esc(p.tecnologia) : ''}${p.peticionario ? ' · ' + esc(p.peticionario) : ''}</div></div>`;
+}
+
+/* ---------------- TABLERO ---------------- */
+function vTablero() {
+  const ab = S.pqrs.filter(abierta), ss = ab.map(p => ({ p, s: sem(p) }));
+  const ven = ss.filter(x => x.s.c === 'r'), por = ss.filter(x => x.s.c === 'a');
+  const sinProg = ab.filter(p => p.estado !== 'Programada');
+  const anio = hoy().slice(0, 4), at = S.pqrs.filter(p => p.estado === 'Atendida' && (p.fechaAtencion || '').startsWith(anio));
+  const atT = at.filter(p => !p.vence || p.fechaAtencion <= p.vence).length;
+  const prom = at.length ? (at.reduce((a, p) => a + habilesEntre(p.fechaRecibido, p.fechaAtencion), 0) / at.length).toFixed(1) : '—';
+  const prox = S.jornadas.filter(j => j.estado !== 'Realizada').sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
+  const rec = ab.filter(p => p.origen === 'recorrido').length;
+  return `<h2>Hoy, ${fmt(hoy())}</h2><div class="kpis">
+  <div class="kpi" data-go="pqr:abiertas"><b>${ab.length}</b><span>Abiertas</span></div>
+  <div class="kpi r" data-go="pqr:vencidas"><b>${ven.length}</b><span>Vencidas</span></div>
+  <div class="kpi a" data-go="pqr:porvencer"><b>${por.length}</b><span>Vencen en ≤ ${cfg().alerta} días háb.</span></div>
+  <div class="kpi" data-go="programar"><b>${sinProg.length}</b><span>Por programar</span></div>
+  <div class="kpi" data-go="grua"><b>${sinProg.filter(p => p.requiereGrua).length}</b><span>Requieren grúa sin programar</span></div>
+  <div class="kpi" data-go="pqr:recorrido"><b>${rec}</b><span>Fallas de recorrido abiertas</span></div>
+  <div class="kpi g"><b>${at.length ? Math.round(atT / at.length * 100) + '%' : '—'}</b><span>Atendidas a tiempo (${anio})</span></div>
+  <div class="kpi"><b>${prom}</b><span>Días háb. promedio de atención</span></div></div>
+  ${prox ? `<div class="note">Próxima jornada de grúa: <b>${fmt(prox.fecha)}</b> · ${S.pqrs.filter(p => p.jornadaId === prox.id && abierta(p)).length} pendientes</div>` : ''}
+  <div class="bar">${es('director', 'administrativo') ? '<button class="pri" data-act="radicar">+ Radicar PQR</button>' : ''}${es('director') ? '<button class="dk" data-act="kobo">Traer fallas de Kobo</button>' : ''}<button data-act="excel">Exportar a Excel</button></div>
+  <div class="grid2"><section><h3>Vencidas y por vencer</h3><div class="list">${[...ven, ...por].sort((a, b) => a.s.r - b.s.r).slice(0, 12).map(x => item(x.p)).join('') || '<p class="empty">Nada vencido ni por vencer.</p>'}</div></section>
+  <section><h3>Por programar (más antiguas)</h3><div class="list">${sinProg.sort(urg).slice(0, 12).map(p => item(p)).join('') || '<p class="empty">Todo está programado.</p>'}</div></section></div>`;
+}
+
+/* ---------------- PQR (lista) ---------------- */
+function filtrar() { const f = S.f, q = f.q.toLowerCase(); return S.pqrs.filter(p => { const s = sem(p);
+  if (f.est === 'abiertas' && !abierta(p)) return false; if (f.est === 'vencidas' && s.c !== 'r' || f.est === 'vencidas' && !abierta(p)) return false;
+  if (f.est === 'porvencer' && (s.c !== 'a' || !abierta(p))) return false; if (f.est === 'recorrido' && (p.origen !== 'recorrido' || !abierta(p))) return false;
+  if (f.est === 'cerradas' && abierta(p)) return false; if (f.origen && p.origen !== f.origen) return false; if (f.barrio && p.barrio !== f.barrio) return false;
+  if (q && ![p.radicado, p.peticionario, p.direccion, p.barrio, p.codigo, p.descripcion, p.radicadoExterno].join(' ').toLowerCase().includes(q)) return false; return true }).sort((a, b) => abierta(a) && abierta(b) ? urg(a, b) : 0) }
+const opts = (arr, sel, blank) => (blank !== undefined ? `<option value="">${esc(blank)}</option>` : '') + arr.map(o => Array.isArray(o) ? `<option value="${esc(o[0])}"${o[0] === sel ? ' selected' : ''}>${esc(o[1])}</option>` : `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('');
+function vPqr() { const l = filtrar(), f = S.f;
+  return `<h2>PQR</h2><div class="bar"><input id="fq" placeholder="Buscar radicado, nombre, dirección, código…" value="${esc(f.q)}">
+  <select id="fest">${opts([['abiertas', 'Abiertas'], ['vencidas', 'Vencidas'], ['porvencer', 'Por vencer'], ['recorrido', 'Fallas de recorrido abiertas'], ['cerradas', 'Atendidas / cerradas'], ['todas', 'Todas']], f.est)}</select>
+  <select id="forg">${opts([['ciudadano', 'Ciudadano'], ['recorrido', 'Recorrido nocturno']], f.origen, 'Todo origen')}</select>
+  <select id="fbar">${opts(barrios(), f.barrio, 'Todos los barrios')}</select></div>
+  <div class="bar">${es('director', 'administrativo') ? '<button class="pri" data-act="radicar">+ Radicar PQR</button>' : ''}<button data-act="excel">Exportar a Excel</button><span class="meta">${l.length} de ${S.pqrs.length}</span></div>
+  <div class="list">${l.map(p => item(p)).join('') || '<p class="empty">No hay PQR con estos filtros.</p>'}</div>` }
+
+/* ---------------- PROGRAMAR (director) ---------------- */
+function vProgramar() {
+  const pend = S.pqrs.filter(p => abierta(p) && p.estado !== 'Programada').sort(urg);
+  const esc_ = pend.filter(p => !p.requiereGrua), gru = pend.filter(p => p.requiereGrua);
+  const prog = S.pqrs.filter(p => p.estado === 'Programada' && !p.jornadaId).sort((a, b) => (a.fechaProgramada || '').localeCompare(b.fechaProgramada || ''));
+  const chk = p => `<input type="checkbox" class="chk" data-sel="${esc(p.id)}" ${S.sel.has(p.id) ? 'checked' : ''} onclick="event.stopPropagation()" aria-label="Seleccionar">`;
+  return `<h2>Programar atención</h2>
+  <div class="note">Marque las PQR y elija la fecha. Las que requieren grúa se programan en la pestaña <a href="#grua">Grúa</a> como jornada.</div>
+  <div class="bar" style="position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2"><label style="flex:0 1 220px;font-size:13.5px;color:var(--mut);font-weight:600">Fecha<input type="date" id="fprog" value="${hoy()}"></label>
+  <button class="pri" data-act="programar" style="align-self:flex-end">Programar las marcadas (${S.sel.size})</button>${gru.length ? `<span class="meta" style="align-self:flex-end">${gru.length} requieren grúa</span>` : ''}</div>
+  <h3>Por programar con escalera (${esc_.length})</h3><div class="list">${esc_.map(p => item(p, chk(p))).join('') || '<p class="empty">Nada pendiente.</p>'}</div>
+  <h3>Programadas con escalera (${prog.length})</h3><div class="list">${prog.map(p => item(p)).join('') || '<p class="empty">No hay programadas.</p>'}</div>`;
+}
+
+/* ---------------- GRÚA (director) ---------------- */
+function vGrua() {
+  const sin = S.pqrs.filter(p => abierta(p) && p.requiereGrua && p.estado !== 'Programada').sort(urg);
+  const jor = S.jornadas.filter(j => j.estado !== 'Realizada').sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const hech = S.jornadas.filter(j => j.estado === 'Realizada').slice(0, 10);
+  const chk = p => `<input type="checkbox" class="chk" data-sel="${esc(p.id)}" ${S.sel.has(p.id) ? 'checked' : ''} onclick="event.stopPropagation()" aria-label="Seleccionar">`;
+  const card = j => { const ps = S.pqrs.filter(p => p.jornadaId === j.id); const at = ps.filter(p => p.estado === 'Atendida').length;
+    return `<div class="item ${j.estado === 'Realizada' ? 'g' : 'a'}" data-j="${esc(j.id)}"><div class="l1"><b>${fmt(j.fecha)}</b><span class="tag">${esc(j.estado)}</span></div><div>${ps.length} PQR · ${at} atendidas</div>${j.notas ? `<div class="meta">${esc(j.notas)}</div>` : ''}</div>` };
+  return `<h2>Jornadas de grúa canasta</h2>
+  <div class="bar" style="position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2"><label style="flex:0 1 220px;font-size:13.5px;color:var(--mut);font-weight:600">Fecha de la jornada<input type="date" id="fjor" value="${hoy()}"></label>
+  <button class="pri" data-act="jornada" style="align-self:flex-end">Crear jornada con las marcadas (${S.sel.size})</button></div>
+  <h3>Requieren grúa sin programar (${sin.length})</h3><div class="list">${sin.map(p => item(p, chk(p))).join('') || '<p class="empty">Nada pendiente de grúa.</p>'}</div>
+  <h3>Jornadas programadas</h3><div class="list">${jor.map(card).join('') || '<p class="empty">No hay jornadas programadas.</p>'}</div>
+  ${hech.length ? `<h3>Últimas realizadas</h3><div class="list">${hech.map(card).join('')}</div>` : ''}`;
+}
+
+/* ---------------- CUADRILLA ---------------- */
+function vCuadrilla() {
+  const prog = S.pqrs.filter(p => p.estado === 'Programada').sort((a, b) => (a.fechaProgramada || '').localeCompare(b.fechaProgramada || '') || urg(a, b));
+  const h = hoy(); const hoyL = prog.filter(p => (p.fechaProgramada || '') <= h), prox = prog.filter(p => (p.fechaProgramada || '') > h);
+  const tarjeta = p => { const s = sem(p); const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((p.direccion || '') + ', ' + (p.barrio || '') + ', ' + MUNICIPIO);
+    return `<div class="item ${s.c}" style="cursor:default"><div class="l1"><b>${esc(p.direccion || 'Sin dirección')}</b>${p.requiereGrua ? '<span class="tag b">Grúa</span>' : ''}<span class="tag ${s.c}">${esc(s.t)}</span></div>
+    <div>${esc(p.barrio || '')}${p.codigo ? ' · Código ' + esc(p.codigo) : ''}${p.tecnologia ? ' · ' + esc(p.tecnologia) : ''}</div>
+    <div style="margin:6px 0">${esc(p.descripcion || p.tipoFalla || '')}</div>
+    <div class="meta">${esc(p.radicado)} · programada ${fmt(p.fechaProgramada)}${p.peticionario && p.origen !== 'recorrido' ? ' · ' + esc(p.peticionario) : ''}${p.telefono ? ` · <a href="tel:${esc(p.telefono)}">${esc(p.telefono)}</a>` : ''}</div>
+    <div class="bar" style="margin:10px 0 0"><a href="${esc(maps)}" target="_blank" rel="noopener"><button class="sm" type="button">Ver en mapa</button></a>${p.fotoKobo && /^https:\/\//.test(p.fotoKobo) ? `<a href="${esc(p.fotoKobo)}" target="_blank" rel="noopener"><button class="sm" type="button">Foto del recorrido</button></a>` : ''}
+    <span class="sp" style="flex:1"></span><button class="sm" data-nosol="${esc(p.id)}">No solucionada</button><button class="ok big" data-atendida="${esc(p.id)}">Atendida</button></div></div>` };
+  return `<h2>Programadas</h2>${es('director') ? '<p class="note">Así ve la app la cuadrilla.</p>' : ''}
+  <h3>Para hoy y atrasadas (${hoyL.length})</h3><div class="list">${hoyL.map(tarjeta).join('') || '<p class="empty">No hay nada programado para hoy.</p>'}</div>
+  <h3>Próximos días (${prox.length})</h3><div class="list">${prox.map(tarjeta).join('') || '<p class="empty">Nada programado más adelante.</p>'}</div>`;
+}
+
+/* ---------------- CONFIGURACIÓN (director) ---------------- */
+function vConfig() { const c = cfg();
+  return `<h2>Configuración</h2><form id="fc" class="f">
+  ${TIPOS.map(t => `<label>Plazo · ${esc(t)} (días háb.)<input type="number" min="1" name="pl_${TIPOS.indexOf(t)}" value="${esc(c.plazos[t])}"></label>`).join('')}
+  <label>Plazo falla de recorrido (días háb.)<input type="number" min="1" name="plazoFalla" value="${esc(c.plazoFalla)}"></label>
+  <label>Plazo falla de recorrido LED/grúa (días háb.)<input type="number" min="1" name="plazoFallaLed" value="${esc(c.plazoFallaLed)}"></label>
+  <label>Alerta "por vencer" (días háb.)<input type="number" min="0" name="alerta" value="${esc(c.alerta)}"></label>
+  <label class="w">Barrios o sectores adicionales (uno por línea)<textarea name="barriosExtra">${esc((c.barriosExtra || []).join('\n'))}</textarea></label>
+  <p class="w meta">Los plazos nuevos aplican a las PQR que se radiquen desde ahora. Plazos legales de referencia: Ley 1755 de 2015, art. 14.</p>
+  <div class="acts w"><button class="pri">Guardar configuración</button></div></form>` }
+
+/* ---------------- eventos ---------------- */
+function bind() {
+  const m = $('#main');
+  m.querySelectorAll('[data-p]').forEach(e => e.onclick = () => verPqr(S.pqrs.find(p => p.id === e.dataset.p)));
+  m.querySelectorAll('[data-j]').forEach(e => e.onclick = () => verJornada(S.jornadas.find(j => j.id === e.dataset.j)));
+  m.querySelectorAll('[data-go]').forEach(e => e.onclick = () => { const [v, x] = e.dataset.go.split(':'); if (x) S.f.est = x; location.hash = v });
+  m.querySelectorAll('[data-act]').forEach(e => e.onclick = () => ACT[e.dataset.act]());
+  m.querySelectorAll('[data-sel]').forEach(e => e.onchange = () => { e.checked ? S.sel.add(e.dataset.sel) : S.sel.delete(e.dataset.sel); const b = m.querySelector('[data-act=programar],[data-act=jornada]'); if (b) b.textContent = b.textContent.replace(/\(\d+\)/, '(' + S.sel.size + ')') });
+  m.querySelectorAll('[data-atendida]').forEach(e => e.onclick = () => dlgAtendida(S.pqrs.find(p => p.id === e.dataset.atendida)));
+  m.querySelectorAll('[data-nosol]').forEach(e => e.onclick = () => dlgNoSol(S.pqrs.find(p => p.id === e.dataset.nosol)));
+  const inp = (id, fn) => { const e = $(id); if (e) e.oninput = e.onchange = () => { fn(e.value); const pos = e.selectionStart; render(); const n = $(id); if (n && n.tagName === 'INPUT') { n.focus(); try { n.setSelectionRange(pos, pos) } catch (_) { } } } };
+  inp('#fq', x => S.f.q = x); inp('#fest', x => S.f.est = x); inp('#forg', x => S.f.origen = x); inp('#fbar', x => S.f.barrio = x);
+  const fcf = $('#fc'); if (fcf) fcf.onsubmit = guardarConfig;
+}
+const ACT = { radicar: () => formPqr(null), programar: programar, jornada: crearJornada, kobo: traerKobo, excel: exportarExcel };
+
+/* ---------------- diálogos ---------------- */
+function dlg(html) { $('#ovl').innerHTML = `<div class="ov"><div class="dlg">${html}</div></div>`; const o = $('#ovl .ov'); o.onclick = e => { if (e.target === o) cerrar() }; o.querySelectorAll('[data-x]').forEach(b => b.onclick = cerrar); document.onkeydown = e => { if (e.key === 'Escape') cerrar() }; return o }
+function cerrar() { $('#ovl').innerHTML = ''; document.onkeydown = null }
+const val = (fm, n) => (fm.elements[n]?.value ?? '').trim();
+function confirmar(t, fn) { const o = dlg(`<h2>${esc(t)}</h2><div class="acts"><button data-x>Cancelar</button><button class="pri" id="cok">Sí, continuar</button></div>`); o.querySelector('#cok').onclick = async () => { cerrar(); await fn() } }
+const hist = (p, t) => [...(p.historial || []), { f: ahora(), u: S.nombre, t }];
+
+/* Radicación con consecutivo seguro (transacción) */
+async function crearConRadicado(prefijo, fecha, data, idFijo) {
+  const y = fecha.slice(0, 4), cref = doc(db, 'contadores', prefijo + '-' + y);
+  const pref = idFijo ? doc(db, 'pqrs', idFijo) : doc(collection(db, 'pqrs'));
+  return runTransaction(db, async t => {
+    if (idFijo) { const ex = await t.get(pref); if (ex.exists()) return null }
+    const c = await t.get(cref); const n = (c.exists() ? c.data().n : 0) + 1;
+    const radicado = prefijo + '-' + y + '-' + String(n).padStart(3, '0');
+    t.set(cref, { n }); t.set(pref, { ...data, radicado, creado: serverTimestamp(), creadoPor: S.nombre, actualizado: ahora() });
+    return radicado;
+  });
+}
+
+function formPqr(p) {
+  const nuevo = !p, puede = es('director', 'administrativo');
+  p = p || { fechaRecibido: hoy(), canal: 'Presencial', tipo: 'Petición', tecnologia: 'No sabe', estado: 'Recibida', origen: 'ciudadano' };
+  const dis = puede ? '' : ' disabled', esF = p.origen === 'recorrido';
+  const o = dlg(`<h2>${nuevo ? 'Radicar PQR' : 'Editar ' + esc(p.radicado)}</h2><form class="f" id="fp">
+  <label>Fecha de recibido<input type="date" name="fechaRecibido" required value="${esc(p.fechaRecibido)}"${dis}></label>
+  ${esF ? '' : `<label>Canal<select name="canal"${dis}>${opts(CANALES, p.canal)}</select></label>`}
+  ${esF ? '' : `<label>Tipo<select name="tipo"${dis}>${opts(TIPOS, p.tipo)}</select></label><label>Radicado externo (opcional)<input name="radicadoExterno" value="${esc(p.radicadoExterno)}"${dis}></label>`}
+  ${esF ? '' : `<label>Peticionario<input name="peticionario" required value="${esc(p.peticionario)}"${dis}></label><label>Teléfono<input name="telefono" type="tel" value="${esc(p.telefono)}"${dis}></label>`}
+  <label class="w">Dirección<input name="direccion" required value="${esc(p.direccion)}" placeholder="Ej: Calle 5 # 14-18, frente a la ferretería"${dis}></label>
+  <label>Barrio / sector<input name="barrio" list="dlb" value="${esc(p.barrio)}"${dis}></label><label>Código de luminaria (si lo sabe)<input name="codigo" value="${esc(p.codigo)}"${dis}></label>
+  <div class="w"><div style="font-size:13.5px;color:var(--mut);font-weight:600;margin-bottom:4px">¿La luminaria es LED?</div><div class="seg">${TECNO.map(t => `<label><input type="radio" name="tecnologia" value="${t}" ${p.tecnologia === t ? 'checked' : ''}${dis}> ${t}</label>`).join('')}</div>
+  <div class="meta" id="hgr" style="margin-top:6px"></div></div>
+  <label class="w">Descripción<textarea name="descripcion"${dis}>${esc(p.descripcion)}</textarea></label>
+  <datalist id="dlb">${barrios().map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+  <div class="acts w"><button type="button" data-x>Cancelar</button>${puede ? `<button class="pri">${nuevo ? 'Radicar' : 'Guardar'}</button>` : ''}</div></form>`);
+  const fm = o.querySelector('#fp'), hg = o.querySelector('#hgr');
+  const upd = () => { const t = fm.querySelector('input[name=tecnologia]:checked')?.value; hg.textContent = t === 'LED' ? 'Quedará marcada "Requiere grúa" para la programación de grúa.' : '' };
+  fm.querySelectorAll('input[name=tecnologia]').forEach(r => r.onchange = upd); upd();
+  fm.onsubmit = async e => { e.preventDefault(); const b = fm.querySelector('button.pri'); b.disabled = true;
+    const d = {}; ['fechaRecibido', 'canal', 'tipo', 'radicadoExterno', 'peticionario', 'telefono', 'direccion', 'barrio', 'codigo', 'descripcion'].forEach(k => { if (fm.elements[k]) d[k] = val(fm, k) });
+    d.tecnologia = fm.querySelector('input[name=tecnologia]:checked')?.value || 'No sabe';
+    try {
+      if (nuevo) {
+        d.origen = 'ciudadano'; d.estado = 'Recibida'; d.requiereGrua = d.tecnologia === 'LED'; d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
+        d.historial = [{ f: ahora(), u: S.nombre, t: 'Radicada' }];
+        const r = await crearConRadicado('PQR', d.fechaRecibido, d); cerrar(); toast(r + ' radicada · vence ' + fmt(d.vence));
+      } else {
+        if (d.tecnologia !== p.tecnologia && d.tecnologia === 'LED') d.requiereGrua = true;
+        d.plazo = plazoDe({ ...p, ...d }); d.vence = sumarHabiles(d.fechaRecibido, d.plazo); d.historial = hist(p, 'Datos editados'); d.actualizado = ahora();
+        await updateDoc(doc(db, 'pqrs', p.id), d); cerrar(); toast('Cambios guardados');
+      }
+    } catch (err) { console.error(err); b.disabled = false; toast(err.code === 'unavailable' ? 'Sin conexión: para radicar se necesita internet.' : 'No se pudo guardar: ' + (err.code || err.message)) }
+  };
+}
+
+function verPqr(p) { if (!p) return; const s = sem(p), dir = es('director'), staff = es('director', 'administrativo');
+  const j = S.jornadas.find(x => x.id === p.jornadaId);
+  const o = dlg(`<h2>${esc(p.radicado)}</h2><p><span class="tag ${s.c}">${esc(s.t)}</span> <span class="tag">${esc(p.estado)}</span> <span class="tag">${esc(p.tipo)}</span>${p.requiereGrua ? ' <span class="tag b">Requiere grúa</span>' : ''}</p>
+  <table><tbody>
+  <tr><th>Recibida</th><td>${fmt(p.fechaRecibido)}${p.canal ? ' · ' + esc(p.canal) : ''}${p.radicadoExterno ? ' · Rad. externo ' + esc(p.radicadoExterno) : ''}</td></tr>
+  ${p.peticionario ? `<tr><th>Peticionario</th><td>${esc(p.peticionario)}${p.telefono ? ' · ' + esc(p.telefono) : ''}</td></tr>` : ''}
+  <tr><th>Ubicación</th><td>${esc(p.direccion)}${p.barrio ? ' · ' + esc(p.barrio) : ''}${p.codigo ? ' · Código ' + esc(p.codigo) : ''} · ${esc(p.tecnologia || '')}</td></tr>
+  <tr><th>Descripción</th><td>${esc(p.descripcion || '')}</td></tr>
+  <tr><th>Vence</th><td>${fmt(p.vence)} (${esc(p.plazo)} días hábiles)</td></tr>
+  ${p.fechaProgramada ? `<tr><th>Programada</th><td>${fmt(p.fechaProgramada)}${j ? ' · jornada de grúa' : ''}</td></tr>` : ''}
+  ${p.fechaAtencion ? `<tr><th>Atendida</th><td>${fmt(p.fechaAtencion)} · Cuadrilla</td></tr>` : ''}
+  ${p.motivoNoSolucion ? `<tr><th>No solucionada</th><td>${esc(p.motivoNoSolucion)}</td></tr>` : ''}
+  ${p.fotoKobo && /^https:\/\//.test(p.fotoKobo) ? `<tr><th>Foto recorrido</th><td><a href="${esc(p.fotoKobo)}" target="_blank" rel="noopener">Ver en Kobo</a></td></tr>` : ''}
+  </tbody></table>
+  ${(p.historial || []).length ? `<h3>Historial</h3><ul class="hist">${p.historial.slice().reverse().map(h => `<li>${esc(h.f)} · ${esc(h.u)}: ${esc(h.t)}</li>`).join('')}</ul>` : ''}
+  ${dir && abierta(p) ? `<form class="f" id="fx" style="margin-top:14px"><label>Programar para<input type="date" name="fp" value="${esc(p.fechaProgramada || hoy())}"></label>
+   <label style="display:flex;gap:8px;align-items:center;align-self:end;font-size:15px;color:var(--ink)"><input type="checkbox" class="chk" name="gr" ${p.requiereGrua ? 'checked' : ''}> Requiere grúa</label></form>` : ''}
+  <div class="acts">${dir ? '<button id="anu">Anular</button><button id="tra">Trasladada</button>' : ''}<span class="sp"></span><button data-x>Cerrar</button>
+  ${staff ? '<button id="edi">Editar</button>' : ''}${dir && abierta(p) ? '<button class="dk" id="prg">Programar</button>' : ''}${staff && abierta(p) ? '<button class="ok" id="ate">Atendida</button>' : ''}${dir && !abierta(p) ? '<button id="rea">Reabrir</button>' : ''}</div>`);
+  const on = (id, fn) => { const b = o.querySelector(id); if (b) b.onclick = fn };
+  on('#edi', () => formPqr(p));
+  on('#ate', () => dlgAtendida(p));
+  on('#prg', async () => { const fx = o.querySelector('#fx'); const gr = fx.elements.gr.checked; const f = val(fx, 'fp');
+    try { if (gr && !p.jornadaId) { await updateDoc(doc(db, 'pqrs', p.id), { requiereGrua: true, historial: hist(p, 'Marcada para grúa: prográmela en una jornada'), actualizado: ahora() }); cerrar(); toast('Marcada para grúa. Prográmela en la pestaña Grúa.'); return }
+      await updateDoc(doc(db, 'pqrs', p.id), { estado: 'Programada', fechaProgramada: f, requiereGrua: gr, motivoNoSolucion: '', historial: hist(p, 'Programada para el ' + fmt(f)), actualizado: ahora() }); cerrar(); toast('Programada para el ' + fmt(f)) } catch (e) { toast('No se pudo programar: ' + (e.code || e.message)) } });
+  on('#anu', () => confirmar('¿Anular ' + p.radicado + '?', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Anulada', historial: hist(p, 'Anulada'), actualizado: ahora() })));
+  on('#tra', () => confirmar('¿Marcar ' + p.radicado + ' como trasladada por competencia?', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Trasladada', historial: hist(p, 'Trasladada por competencia'), actualizado: ahora() })));
+  on('#rea', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Recibida', fechaAtencion: '', fechaProgramada: '', jornadaId: '', historial: hist(p, 'Reabierta'), actualizado: ahora() }).then(cerrar));
+}
+
+function dlgAtendida(p) { if (!p) return;
+  const o = dlg(`<h2>Atendida · ${esc(p.radicado)}</h2><p>${esc(p.direccion)}${p.barrio ? ' · ' + esc(p.barrio) : ''}</p><form class="f" id="fa"><label>Fecha de atención<input type="date" name="fa" value="${hoy()}" max="${hoy()}"></label></form>
+  <p class="meta">Recuerde cerrarla también en el SIAP con la foto, el código, el trabajo y el material.</p>
+  <div class="acts"><button data-x>Cancelar</button><button class="ok big" id="ok">Confirmar atendida</button></div>`);
+  o.querySelector('#ok').onclick = async e => { e.target.disabled = true; const f = val(o.querySelector('#fa'), 'fa') || hoy();
+    try { await updateDoc(doc(db, 'pqrs', p.id), { estado: 'Atendida', fechaAtencion: f, motivoNoSolucion: '', historial: hist(p, 'Atendida (Cuadrilla)'), actualizado: ahora() }); cerrar(); toast('Marcada como atendida') }
+    catch (err) { e.target.disabled = false; toast('No se pudo guardar: ' + (err.code || err.message)) } };
+}
+function dlgNoSol(p) { if (!p) return;
+  const o = dlg(`<h2>No solucionada · ${esc(p.radicado)}</h2><form class="f" id="fn"><label class="w">Motivo<select name="m">${opts(MOTIVOS, MOTIVOS[0])}</select></label><label class="w">Detalle (opcional)<input name="d"></label></form>
+  <div class="acts"><button data-x>Cancelar</button><button class="pri" id="ok">Guardar</button></div>`);
+  o.querySelector('#ok').onclick = async e => { e.target.disabled = true; const fn = o.querySelector('#fn'); const m = val(fn, 'm') + (val(fn, 'd') ? ': ' + val(fn, 'd') : '');
+    try { await updateDoc(doc(db, 'pqrs', p.id), { estado: 'No solucionada', motivoNoSolucion: m, historial: hist(p, 'No solucionada · ' + m), actualizado: ahora() }); cerrar(); toast('Devuelta al director para reprogramar') }
+    catch (err) { e.target.disabled = false; toast('No se pudo guardar: ' + (err.code || err.message)) } };
+}
+
+/* ---------------- programación ---------------- */
+async function programar() { const f = $('#fprog')?.value; const ids = [...S.sel]; if (!ids.length) { toast('Marque al menos una PQR'); return } if (!f) { toast('Elija la fecha'); return }
+  try { for (const id of ids) { const p = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, motivoNoSolucion: '', historial: hist(p, 'Programada para el ' + fmt(f)), actualizado: ahora() }) }
+    S.sel.clear(); toast(ids.length + ' PQR programadas para el ' + fmt(f)); render() } catch (e) { toast('No se pudo programar: ' + (e.code || e.message)) } }
+async function crearJornada() { const f = $('#fjor')?.value; const ids = [...S.sel]; if (!ids.length) { toast('Marque al menos una PQR'); return } if (!f) { toast('Elija la fecha'); return }
+  try { const jref = doc(collection(db, 'jornadas')); await setDoc(jref, { fecha: f, estado: 'Programada', notas: '', creado: ahora() });
+    for (const id of ids) { const p = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, jornadaId: jref.id, requiereGrua: true, motivoNoSolucion: '', historial: hist(p, 'Programada en jornada de grúa del ' + fmt(f)), actualizado: ahora() }) }
+    S.sel.clear(); toast('Jornada de grúa del ' + fmt(f) + ' con ' + ids.length + ' PQR'); render() } catch (e) { toast('No se pudo crear la jornada: ' + (e.code || e.message)) } }
+function verJornada(j) { if (!j) return; const ps = S.pqrs.filter(p => p.jornadaId === j.id);
+  const o = dlg(`<h2>Jornada de grúa · ${fmt(j.fecha)}</h2><div class="list">${ps.map(p => item(p)).join('') || '<p class="empty">Sin PQR.</p>'}</div>
+  <form class="f" id="fj" style="margin-top:12px"><label>Fecha<input type="date" name="fecha" value="${esc(j.fecha)}"></label><label class="w">Notas<textarea name="notas">${esc(j.notas)}</textarea></label></form>
+  <div class="acts"><button id="del">Eliminar jornada</button><span class="sp"></span><button data-x>Cerrar</button><button id="sv">Guardar</button>${j.estado !== 'Realizada' ? '<button class="pri" id="rz">Marcar realizada</button>' : ''}</div>`);
+  o.querySelectorAll('[data-p]').forEach(e => e.onclick = () => verPqr(S.pqrs.find(p => p.id === e.dataset.p)));
+  const fj = o.querySelector('#fj');
+  o.querySelector('#sv').onclick = async () => { const nf = val(fj, 'fecha'); await updateDoc(doc(db, 'jornadas', j.id), { fecha: nf, notas: val(fj, 'notas') });
+    if (nf !== j.fecha) for (const p of ps.filter(abierta)) await updateDoc(doc(db, 'pqrs', p.id), { fechaProgramada: nf, historial: hist(p, 'Jornada de grúa movida al ' + fmt(nf)), actualizado: ahora() });
+    cerrar(); toast('Jornada actualizada') };
+  const rz = o.querySelector('#rz'); if (rz) rz.onclick = async () => { await updateDoc(doc(db, 'jornadas', j.id), { estado: 'Realizada' });
+    const pend = ps.filter(p => p.estado === 'Programada'); for (const p of pend) await updateDoc(doc(db, 'pqrs', p.id), { estado: 'No solucionada', motivoNoSolucion: 'No se atendió en la jornada de grúa del ' + fmt(j.fecha), jornadaId: '', historial: hist(p, 'No atendida en la jornada de grúa'), actualizado: ahora() });
+    cerrar(); toast(pend.length ? pend.length + ' PQR no atendidas vuelven a "por programar"' : 'Jornada realizada') };
+  o.querySelector('#del').onclick = () => confirmar('¿Eliminar la jornada? Sus PQR abiertas vuelven a "por programar".', async () => {
+    for (const p of ps.filter(abierta)) await updateDoc(doc(db, 'pqrs', p.id), { estado: 'Recibida', fechaProgramada: '', jornadaId: '', historial: hist(p, 'Jornada de grúa eliminada'), actualizado: ahora() });
+    await deleteDoc(doc(db, 'jornadas', j.id)); toast('Jornada eliminada') });
+}
+
+/* ---------------- configuración ---------------- */
+async function guardarConfig(e) { e.preventDefault(); const fm = e.target; const c = cfg(); const plazos = {};
+  TIPOS.forEach((t, i) => plazos[t] = Math.max(1, +val(fm, 'pl_' + i) || c.plazos[t]));
+  const d = { plazos, plazoFalla: Math.max(1, +val(fm, 'plazoFalla') || 5), plazoFallaLed: Math.max(1, +val(fm, 'plazoFallaLed') || 15), alerta: Math.max(0, +val(fm, 'alerta') || 0), barriosExtra: val(fm, 'barriosExtra').split('\n').map(x => x.trim()).filter(Boolean) };
+  try { await setDoc(doc(db, 'config', 'general'), d); toast('Configuración guardada') } catch (err) { toast('No se pudo guardar: ' + (err.code || err.message)) } }
+
+/* ---------------- Kobo ---------------- */
+const limpiar = s => String(s || '').replace(/\s+/g, ' ').trim();
+async function traerKobo() {
+  const desde = iso(mas(new Date(), -45));
+  toast('Consultando Kobo…');
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const r = await fetch('/api/kobo?desde=' + desde, { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('HTTP ' + r.status));
+    const { fallas } = await r.json(); let n = 0, rep = 0;
+    for (const f of fallas) {
+      const id = 'kobo-' + f.koboId; if (S.pqrs.some(p => p.id === id)) { rep++; continue }
+      const led = /led/i.test(f.tecnologia || '');
+      const d = { origen: 'recorrido', tipo: TIPO_FALLA, canal: 'Recorrido nocturno', fechaRecibido: f.fecha, direccion: limpiar(f.direccion), barrio: limpiar(f.barrio), codigo: limpiar(f.codigo).toUpperCase(),
+        tecnologia: led ? 'LED' : (/sodio/i.test(f.tecnologia || '') ? 'Sodio' : 'No sabe'), tipoFalla: limpiar(f.tipoFalla), descripcion: 'Falla detectada en recorrido nocturno: ' + limpiar(f.tipoFalla || 'sin tipo'),
+        fotoKobo: f.foto || '', koboId: f.koboId, estado: 'Recibida', requiereGrua: led, historial: [{ f: ahora(), u: S.nombre, t: 'Importada de Kobo (recorrido del ' + fmt(f.fecha) + ')' }] };
+      d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
+      const res = await crearConRadicado('REC', d.fechaRecibido, d, id); if (res) n++; else rep++;
+    }
+    toast(n ? n + ' fallas nuevas importadas de Kobo' : 'No hay fallas nuevas en Kobo (' + rep + ' ya estaban)');
+  } catch (e) { console.error(e); toast('No se pudo consultar Kobo: ' + e.message) }
+}
+
+/* ---------------- Excel ---------------- */
+async function exportarExcel() {
+  if (!window.XLSX) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s) });
+  const filas = filtrar().map(p => ({ Radicado: p.radicado, Origen: p.origen === 'recorrido' ? 'Recorrido nocturno' : 'Ciudadano', 'Fecha recibido': fmt(p.fechaRecibido), Canal: p.canal || '', Tipo: p.tipo, 'Radicado externo': p.radicadoExterno || '',
+    Peticionario: p.peticionario || '', Teléfono: p.telefono || '', Dirección: p.direccion || '', Barrio: p.barrio || '', Código: p.codigo || '', Tecnología: p.tecnologia || '', 'Requiere grúa': p.requiereGrua ? 'Sí' : 'No',
+    Descripción: p.descripcion || '', Estado: p.estado, 'Fecha programada': fmt(p.fechaProgramada), 'Fecha atención': fmt(p.fechaAtencion), 'Plazo (d. háb.)': p.plazo, Vence: fmt(p.vence), Situación: sem(p).t, 'Motivo no solucionada': p.motivoNoSolucion || '', 'Foto Kobo': p.fotoKobo || '' }));
+  const ws = XLSX.utils.json_to_sheet(filas); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'PQR'); XLSX.writeFile(wb, 'PQR_' + hoy() + '.xlsx');
+}
+</script></body></html>
