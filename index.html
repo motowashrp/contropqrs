@@ -159,7 +159,14 @@ onAuthStateChanged(auth, async u => {
   S.subs.forEach(f => f()); S.subs = [];
   if (!u) { S.user = null; vLogin(); return }
   S.user = u;
-  try { const s = await getDoc(doc(db, 'usuarios', u.uid)); if (!s.exists()) { vLogin('Este usuario no tiene rol asignado. UID: ' + u.uid); await signOut(auth); return } S.rol = s.data().rol; S.nombre = s.data().nombre || u.email }
+  try {
+    /* El documento del usuario en la colección "usuarios" puede tener como ID su correo (director@pqr.local) o su UID */
+    let s = await getDoc(doc(db, 'usuarios', (u.email || '').toLowerCase()));
+    if (!s.exists()) s = await getDoc(doc(db, 'usuarios', u.uid));
+    if (!s.exists()) { vLogin('Este usuario no tiene rol asignado. En Firestore cree el documento usuarios/' + u.email + ' con los campos rol y nombre.'); await signOut(auth); return }
+    const d = s.data(), campo = k => { const key = Object.keys(d).find(x => x.trim().toLowerCase() === k); return key ? String(d[key]).trim() : '' };
+    S.rol = campo('rol').toLowerCase(); S.nombre = campo('nombre') || u.email;
+    if (!ROLES[S.rol]) { vLogin('El rol "' + S.rol + '" no es válido. Use director, administrativo o cuadrilla.'); await signOut(auth); return } }
   catch (e) { vLogin('No se pudo leer el rol del usuario. Revise las reglas de Firestore.'); return }
   $('#who').hidden = false; $('#who').innerHTML = esc(S.nombre) + ' · ' + esc(ROLES[S.rol] || S.rol) + '<button id="salir">Salir</button>';
   $('#salir').onclick = () => signOut(auth);
