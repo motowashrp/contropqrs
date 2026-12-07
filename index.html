@@ -112,12 +112,13 @@ function habilesEntre(a, b) { let d1 = pd(a), d2 = pd(b), s = 1; if (d2 < d1) { 
 /* ---------------- catálogos ---------------- */
 const TIPOS = ['Petición', 'Queja', 'Reclamo', 'Sugerencia', 'Denuncia', 'Solicitud de expansión', 'Solicitud de modernización', 'Solicitud de documentos o información', 'Consulta'];
 const TIPO_FALLA = 'Falla recorrido nocturno';
+const TIPO_INT = 'Requerimiento interventoría';
 const CANALES = ['Presencial', 'Escrito radicado', 'Correo electrónico', 'Teléfono', 'WhatsApp', 'Remitido por Alcaldía', 'Remitido por interventoría', 'Otro'];
 const TECNO = ['LED', 'Sodio', 'No sabe'];
 const ABIERTOS = ['Recibida', 'Programada', 'No solucionada'];
 const MOTIVOS = ['Requiere grúa', 'Requiere material', 'Depende de un tercero (red, poda, obra)', 'No se encontró la dirección', 'Otro'];
 const BARRIOS = ["Antiguo Fernández","Antiguo Matadero","Antonio Galán","Artemio de Jesús Caviedes","Bocaneme I","Bosques de la Hacienda","Buena Vista","Callejón San Pedro","Carlos Alberto Rubio","Centro","Ciudadela Comunitaria","Comunitaria San Sebastián","Condominio El Remanso","Condominio Mariquita Real","Conjunto Bosques de la Estancia","Conjunto Los Mangostinos","El Bosque","El Carmen","El Divino Niño","El Dorado","El Encanto","El Jardín","El Oasis","El Poblado","El Porvenir","El Rodeo","El Triunfo","Getsemaní - Canelos","Honorio Moreno","Inv. Puerto Amor","Inv. William Rubio","José Celestino Mutis","Juan XXIII","La Arenera","La Concordia","La Ermita","La Estación","La Paz","Las Palmeras","Los Álamos","Los Comuneros","Los Pinos","Los Sauces","Mariquita 2000","Milcíades Garavito","Mujeres Solidarias","Nuevo Fernández","Nuevo Horizonte","Portal San Sebastián","Porvenir 2","Primera de Mayo","Protecho","Protecho 2","Quintas de San Pedro","San Lorenzo","Santa Lucía","Telecom","Turbay Ayala","Urbanización San Carlos","Villa Cecilia","Villa del Lago","Villa del Sol","Villa Esperanza","Villa Glacial","Villa Holanda","Villa Janeth","Villa Magisterial","Villa Marqueta","Villa Kolping","Yuldama","Vía La Gaviota","La Tijera"];
-const DEF = { plazos: { 'Petición': 15, 'Queja': 15, 'Reclamo': 15, 'Sugerencia': 15, 'Denuncia': 15, 'Solicitud de expansión': 15, 'Solicitud de modernización': 15, 'Solicitud de documentos o información': 10, 'Consulta': 30 }, plazoFalla: 5, plazoFallaLed: 15, alerta: 3, barriosExtra: [], koboDesde: '' };
+const DEF = { plazos: { 'Petición': 15, 'Queja': 15, 'Reclamo': 15, 'Sugerencia': 15, 'Denuncia': 15, 'Solicitud de expansión': 15, 'Solicitud de modernización': 15, 'Solicitud de documentos o información': 10, 'Consulta': 30 }, plazoFalla: 5, plazoFallaLed: 15, plazoInterventoria: 5, alerta: 3, barriosExtra: [], koboDesde: '' };
 const ROLES = { director: 'Director', administrativo: 'Administrativo', cuadrilla: 'Cuadrilla' };
 
 /* ---------------- estado ---------------- */
@@ -125,7 +126,7 @@ const S = { user: null, rol: null, nombre: '', pqrs: [], jornadas: [], cfg: { ..
 const cfg = () => ({ ...DEF, ...S.cfg, plazos: { ...DEF.plazos, ...(S.cfg.plazos || {}) } });
 const es = (...r) => r.includes(S.rol);
 const barrios = () => [...BARRIOS, ...(cfg().barriosExtra || [])].sort((a, b) => a.localeCompare(b, 'es'));
-function plazoDe(p) { const c = cfg(); if (p.tipo === TIPO_FALLA) return p.requiereGrua ? +c.plazoFallaLed : +c.plazoFalla; return +(c.plazos[p.tipo] ?? 15) }
+function plazoDe(p) { const c = cfg(); if (p.tipo === TIPO_FALLA) return p.requiereGrua ? +c.plazoFallaLed : +c.plazoFalla; if (p.tipo === TIPO_INT) return +c.plazoInterventoria; return +(c.plazos[p.tipo] ?? 15) }
 
 /* Situación de vencimiento */
 function sem(p) {
@@ -140,6 +141,66 @@ function sem(p) {
 }
 const abierta = p => ABIERTOS.includes(p.estado);
 const urg = (a, b) => (a.vence || '9').localeCompare(b.vence || '9');
+
+/* =====================================================================
+   COINCIDENCIAS: sugiere que dos registros son la misma luminaria o el
+   mismo punto, por código, coordenadas o dirección.
+   ===================================================================== */
+const sinTilde = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const normCod = v => sinTilde(v).replace(/[\s.-]+/g, '');
+const VACIAS = new Set(['#', '-', 'DE', 'LA', 'EL', 'LOS', 'LAS', 'Y', 'CON', 'FRENTE', 'AL', 'DEL', 'A', 'EN', 'POR', 'SECTOR', 'MARIQUITA']);
+function normDir(s) {
+  let t = ' ' + sinTilde(s).replace(/[.,;:()"']/g, ' ').replace(/\bN[°ºO]\s*(?=\d)/g, ' # ').replace(/#/g, ' # ').replace(/-/g, ' - ') + ' ';
+  [[/\b(CARRERA|CARRERRA|CRA|KRA|KR|CRR|CR|K)\b/g, 'CR'], [/\b(CALLE|CLL|CALL|CL)\b/g, 'CL'], [/\b(DIAGONAL|DIAG|DG)\b/g, 'DG'], [/\b(TRANSVERSAL|TRANSV|TV)\b/g, 'TV'],
+   [/\b(AVENIDA|AVDA|AV)\b/g, 'AV'], [/\b(MANZANA|MZA|MZ)\b/g, 'MZ'], [/\b(CASA|CS)\b/g, 'CS'], [/\b(LOTE|LT)\b/g, 'LT'], [/\bB\s*\/\s*/g, ' '], [/\bBARRIO\b/g, ' ']]
+    .forEach(([a, b]) => t = t.replace(a, b));
+  return t.replace(/\s+/g, ' ').trim();
+}
+function partes(s) {
+  const t = normDir(s);
+  const m = t.match(/\b(CR|CL|DG|TV|AV)\s*(\d+)\s*([A-Z](?![A-Z]))?\s*(?:BIS\s*)?(?:#\s*)?(\d+)?\s*([A-Z](?![A-Z]))?\s*(?:-\s*)?(\d+)?/);
+  const mz = t.match(/\bMZ\s*([A-Z0-9]+)/), cs = t.match(/\bCS\s*(\d+)/);
+  return { via: m ? m[1] + m[2] + (m[3] || '') : '', cruce: m && m[4] ? m[4] + (m[5] || '') : '', placa: m && m[6] ? +m[6] : null,
+    mz: mz ? mz[1] : '', cs: cs ? cs[1] : '', tokens: new Set(t.split(' ').filter(x => x.length > 1 && !VACIAS.has(x))) };
+}
+function distancia(a, b) { const R = 6371000, r = x => x * Math.PI / 180; const dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)) }
+const tieneGps = p => typeof p.lat === 'number' && typeof p.lng === 'number' && !isNaN(p.lat) && !isNaN(p.lng);
+function coincidencia(a, b) {
+  const r = []; let s = 0; const sube = (v, t) => { if (v > s) s = v; r.push(t) };
+  const ca = normCod(a.codigo), cb = normCod(b.codigo);
+  if (ca && cb && ca === cb) sube(100, 'mismo código ' + ca);
+  if (ca && cb && ca !== cb) return { s: 0, r: ['códigos distintos'] }; /* dos códigos distintos son dos luminarias distintas */
+  if (tieneGps(a) && tieneGps(b)) { const d = distancia(a, b); if (d <= 25) sube(90, 'a ' + Math.round(d) + ' m'); else if (d <= 60) sube(65, 'a ' + Math.round(d) + ' m') }
+  const pa = partes(a.direccion), pb = partes(b.direccion), ba = sinTilde(a.barrio).trim(), bb = sinTilde(b.barrio).trim(), mismoB = ba && ba === bb;
+  if (pa.via && pa.via === pb.via) {
+    if (pa.cruce && pa.cruce === pb.cruce) { const cerca = pa.placa != null && pb.placa != null && Math.abs(pa.placa - pb.placa) <= 20; sube(cerca ? 90 : 75, 'misma dirección (' + pa.via + ' # ' + pa.cruce + ')') }
+    else sube(35, 'misma vía (' + pa.via + ')');
+  }
+  if (pa.mz && pa.mz === pb.mz && pa.cs && pa.cs === pb.cs && mismoB) sube(85, 'misma manzana y casa');
+  if (pa.tokens.size && pb.tokens.size) { let i = 0; pa.tokens.forEach(x => { if (pb.tokens.has(x)) i++ }); const j = i / (pa.tokens.size + pb.tokens.size - i); if (j >= 0.6) sube(60, 'dirección parecida') }
+  if (mismoB && s > 0 && s < 100) { s = Math.min(99, s + 10); r.push('mismo barrio') }
+  return { s, r };
+}
+const UMBRAL = 60;
+const descartado = (a, b) => (a.descartes || []).includes(b.id) || (b.descartes || []).includes(a.id);
+function candidatos(p, base = S.pqrs) {
+  return base.filter(q => q.id !== p.id && abierta(q) && !(p.grupo && q.grupo === p.grupo) && !descartado(p, q))
+    .map(q => ({ q, ...coincidencia(p, q) })).filter(x => x.s >= UMBRAL).sort((a, b) => b.s - a.s);
+}
+const grupoDe = p => p.grupo ? S.pqrs.filter(q => q.grupo === p.grupo && q.id !== p.id) : [];
+const ORIGEN = { ciudadano: 'Ciudadano', recorrido: 'Recorrido nocturno', interventoria: 'Interventoría' };
+function parseGps(v) { const t = String(v || ''); const m = t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || t.match(/(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})/);
+  return m ? { lat: +(+m[1]).toFixed(6), lng: +(+m[2]).toFixed(6) } : null }
+async function vincular(a, b) {
+  const g = a.grupo || b.grupo || a.id; const ids = new Set([a.id, b.id]);
+  [a, b].forEach(x => { if (x.grupo) S.pqrs.filter(y => y.grupo === x.grupo).forEach(y => ids.add(y.id)) });
+  for (const id of ids) { const p = S.pqrs.find(x => x.id === id) || (id === a.id ? a : b); if (p.grupo === g) continue;
+    const otro = id === a.id ? b : a; await updateDoc(doc(db, 'pqrs', id), { grupo: g, historial: hist(p, 'Vinculada con ' + (otro.radicado || 'registro')), actualizado: ahora() }) }
+}
+async function descartar(a, b) { await updateDoc(doc(db, 'pqrs', a.id), { descartes: [...(a.descartes || []), b.id], actualizado: ahora() }) }
+const expandir = ids => { const out = new Set(ids); ids.forEach(id => { const p = S.pqrs.find(x => x.id === id); if (p) grupoDe(p).filter(q => abierta(q) && q.estado !== 'Programada').forEach(q => out.add(q.id)) }); return [...out] };
+
 
 /* ---------------- autenticación ---------------- */
 function vLogin(msg) {
@@ -187,8 +248,8 @@ function iniciarDatos() {
 
 /* ---------------- navegación ---------------- */
 const VISTAS = {
-  director: [['tablero', 'Tablero'], ['pqr', 'PQR'], ['programar', 'Programar'], ['grua', 'Grúa'], ['cuadrilla', 'Vista cuadrilla'], ['config', 'Configuración']],
-  administrativo: [['pqr', 'PQR'], ['radicar', 'Radicar'], ['tablero', 'Tablero']],
+  director: [['tablero', 'Tablero'], ['pqr', 'PQR'], ['coincidencias', 'Coincidencias'], ['programar', 'Programar'], ['grua', 'Grúa'], ['cuadrilla', 'Vista cuadrilla'], ['config', 'Configuración']],
+  administrativo: [['pqr', 'PQR'], ['radicar', 'Radicar'], ['coincidencias', 'Coincidencias'], ['tablero', 'Tablero']],
   cuadrilla: [['cuadrilla', 'Programadas']]
 };
 const vista = () => { const v = (location.hash || '').slice(1); const ok = (VISTAS[S.rol] || []).map(x => x[0]); return ok.includes(v) ? v : ok[0] };
@@ -199,14 +260,14 @@ function render() {
   $('#nav').innerHTML = (VISTAS[S.rol] || []).map(([k, t]) => `<a href="#${k}" class="${k === v ? 'on' : ''}">${t}</a>`).join('');
   if (listo < 2) return;
   if (v === 'radicar') { formPqr(null); location.hash = 'pqr'; return }
-  $('#main').innerHTML = ({ tablero: vTablero, pqr: vPqr, programar: vProgramar, grua: vGrua, cuadrilla: vCuadrilla, config: vConfig })[v]();
+  $('#main').innerHTML = ({ tablero: vTablero, pqr: vPqr, coincidencias: vCoinc, programar: vProgramar, grua: vGrua, cuadrilla: vCuadrilla, config: vConfig })[v]();
   bind();
 }
 
 /* ---------------- tarjetas ---------------- */
 function item(p, extra = '') {
   const s = sem(p);
-  return `<div class="item ${s.c}" data-p="${esc(p.id)}"><div class="l1">${extra}<b>${esc(p.radicado)}</b><span class="tag">${esc(p.tipo)}</span><span class="tag ${s.c}">${esc(s.t)}</span>${p.requiereGrua ? '<span class="tag b">Grúa</span>' : ''}</div>
+  return `<div class="item ${s.c}" data-p="${esc(p.id)}"><div class="l1">${extra}<b>${esc(p.radicado)}</b><span class="tag">${esc(p.tipo)}</span><span class="tag ${s.c}">${esc(s.t)}</span>${p.requiereGrua ? '<span class="tag b">Grúa</span>' : ''}${p.origen === 'interventoria' ? '<span class="tag">Interventoría</span>' : ''}${grupoDe(p).length ? `<span class="tag b">Vinculada ×${grupoDe(p).length}</span>` : ''}</div>
   <div>${esc(p.direccion)}${p.barrio ? ' · ' + esc(p.barrio) : ''}${p.codigo ? ' · ' + esc(p.codigo) : ''}</div>
   <div class="meta">${fmt(p.fechaRecibido)} · ${esc(p.estado)}${p.fechaProgramada ? ' · programada ' + fmt(p.fechaProgramada) : ''}${p.tecnologia ? ' · ' + esc(p.tecnologia) : ''}${p.peticionario ? ' · ' + esc(p.peticionario) : ''}</div></div>`;
 }
@@ -228,6 +289,8 @@ function vTablero() {
   <div class="kpi" data-go="programar"><b>${sinProg.length}</b><span>Por programar</span></div>
   <div class="kpi" data-go="grua"><b>${sinProg.filter(p => p.requiereGrua).length}</b><span>Requieren grúa sin programar</span></div>
   <div class="kpi" data-go="pqr:recorrido"><b>${rec}</b><span>Fallas de recorrido abiertas</span></div>
+  <div class="kpi" data-go="pqr:interventoria"><b>${ab.filter(p => p.origen === 'interventoria').length}</b><span>Requerimientos de interventoría abiertos</span></div>
+  <div class="kpi a" data-go="coincidencias"><b>${paresCoinc().length}</b><span>Posibles duplicados por revisar</span></div>
   <div class="kpi g"><b>${at.length ? Math.round(atT / at.length * 100) + '%' : '—'}</b><span>Atendidas a tiempo (${anio})</span></div>
   <div class="kpi"><b>${prom}</b><span>Días háb. promedio de atención</span></div></div>
   ${prox ? `<div class="note">Próxima jornada de grúa: <b>${fmt(prox.fecha)}</b> · ${S.pqrs.filter(p => p.jornadaId === prox.id && abierta(p)).length} pendientes</div>` : ''}
@@ -239,17 +302,29 @@ function vTablero() {
 /* ---------------- PQR (lista) ---------------- */
 function filtrar() { const f = S.f, q = f.q.toLowerCase(); return S.pqrs.filter(p => { const s = sem(p);
   if (f.est === 'abiertas' && !abierta(p)) return false; if (f.est === 'vencidas' && s.c !== 'r' || f.est === 'vencidas' && !abierta(p)) return false;
-  if (f.est === 'porvencer' && (s.c !== 'a' || !abierta(p))) return false; if (f.est === 'recorrido' && (p.origen !== 'recorrido' || !abierta(p))) return false;
+  if (f.est === 'porvencer' && (s.c !== 'a' || !abierta(p))) return false; if (f.est === 'recorrido' && (p.origen !== 'recorrido' || !abierta(p))) return false; if (f.est === 'interventoria' && (p.origen !== 'interventoria' || !abierta(p))) return false;
   if (f.est === 'cerradas' && abierta(p)) return false; if (f.origen && p.origen !== f.origen) return false; if (f.barrio && p.barrio !== f.barrio) return false;
   if (q && ![p.radicado, p.peticionario, p.direccion, p.barrio, p.codigo, p.descripcion, p.radicadoExterno].join(' ').toLowerCase().includes(q)) return false; return true }).sort((a, b) => abierta(a) && abierta(b) ? urg(a, b) : 0) }
 const opts = (arr, sel, blank) => (blank !== undefined ? `<option value="">${esc(blank)}</option>` : '') + arr.map(o => Array.isArray(o) ? `<option value="${esc(o[0])}"${o[0] === sel ? ' selected' : ''}>${esc(o[1])}</option>` : `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('');
 function vPqr() { const l = filtrar(), f = S.f;
   return `<h2>PQR</h2><div class="bar"><input id="fq" placeholder="Buscar radicado, nombre, dirección, código…" value="${esc(f.q)}">
-  <select id="fest">${opts([['abiertas', 'Abiertas'], ['vencidas', 'Vencidas'], ['porvencer', 'Por vencer'], ['recorrido', 'Fallas de recorrido abiertas'], ['cerradas', 'Atendidas / cerradas'], ['todas', 'Todas']], f.est)}</select>
-  <select id="forg">${opts([['ciudadano', 'Ciudadano'], ['recorrido', 'Recorrido nocturno']], f.origen, 'Todo origen')}</select>
+  <select id="fest">${opts([['abiertas', 'Abiertas'], ['vencidas', 'Vencidas'], ['porvencer', 'Por vencer'], ['recorrido', 'Fallas de recorrido abiertas'], ['interventoria', 'Interventoría abiertas'], ['cerradas', 'Atendidas / cerradas'], ['todas', 'Todas']], f.est)}</select>
+  <select id="forg">${opts(Object.entries(ORIGEN), f.origen, 'Todo origen')}</select>
   <select id="fbar">${opts(barrios(), f.barrio, 'Todos los barrios')}</select></div>
   <div class="bar">${es('director', 'administrativo') ? '<button class="pri" data-act="radicar">+ Radicar PQR</button>' : ''}<button data-act="excel">Exportar a Excel</button><span class="meta">${l.length} de ${S.pqrs.length}</span></div>
   <div class="list">${l.map(p => item(p)).join('') || '<p class="empty">No hay PQR con estos filtros.</p>'}</div>` }
+
+/* ---------------- COINCIDENCIAS ---------------- */
+function paresCoinc() { const ab = S.pqrs.filter(abierta), out = [];
+  for (let i = 0; i < ab.length; i++) for (let k = i + 1; k < ab.length; k++) { const a = ab[i], b = ab[k];
+    if (a.grupo && a.grupo === b.grupo) continue; if (descartado(a, b)) continue; const c = coincidencia(a, b); if (c.s >= UMBRAL) out.push({ a, b, ...c }) }
+  return out.sort((x, y) => y.s - x.s) }
+function vCoinc() { const l = paresCoinc();
+  const mini = p => `<div style="flex:1 1 260px" class="item" data-p="${esc(p.id)}"><div class="l1"><b>${esc(p.radicado)}</b><span class="tag">${esc(ORIGEN[p.origen] || p.origen)}</span></div><div>${esc(p.direccion)}${p.barrio ? ' · ' + esc(p.barrio) : ''}${p.codigo ? ' · ' + esc(p.codigo) : ''}</div><div class="meta">${fmt(p.fechaRecibido)} · ${esc(p.estado)}${tieneGps(p) ? ' · GPS' : ''}</div></div>`;
+  return `<h2>Posibles duplicados</h2><p class="note">La app compara las PQR, las fallas de recorrido y los requerimientos de interventoría abiertos por <b>código</b>, <b>coordenadas</b> (25 m) y <b>dirección</b>. Si dos registros son el mismo punto, vincúlelos: se programan juntos y al atender uno se cierran todos.</p>
+  <div class="list">${l.map((x, i) => `<div class="note" style="background:var(--card);border:1px solid var(--line)"><div class="l1" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span class="tag ${x.s >= 85 ? 'r' : 'a'}">${x.s >= 85 ? 'Muy probable' : 'Probable'} · ${x.s}%</span><span class="meta">${esc(x.r.join(' · '))}</span></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${mini(x.a)}${mini(x.b)}</div>
+   <div class="acts" style="margin-top:8px"><button class="sm" data-desc="${i}">No es el mismo punto</button><button class="sm dk" data-vinc="${i}">Vincular</button></div></div>`).join('') || '<p class="empty">No hay posibles duplicados por revisar.</p>'}</div>` }
 
 /* ---------------- PROGRAMAR (director) ---------------- */
 function vProgramar() {
@@ -288,7 +363,7 @@ function vCuadrilla() {
   const tarjeta = p => { const s = sem(p); const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((p.direccion || '') + ', ' + (p.barrio || '') + ', ' + MUNICIPIO);
     return `<div class="item ${s.c}" style="cursor:default"><div class="l1"><b>${esc(p.direccion || 'Sin dirección')}</b>${p.requiereGrua ? '<span class="tag b">Grúa</span>' : ''}<span class="tag ${s.c}">${esc(s.t)}</span></div>
     <div>${esc(p.barrio || '')}${p.codigo ? ' · Código ' + esc(p.codigo) : ''}${p.tecnologia ? ' · ' + esc(p.tecnologia) : ''}</div>
-    <div style="margin:6px 0">${esc(p.descripcion || p.tipoFalla || '')}</div>
+    <div style="margin:6px 0">${esc(p.descripcion || p.tipoFalla || '')}</div>${grupoDe(p).length ? `<div class="meta">Incluye: ${grupoDe(p).map(q => esc(q.radicado) + ' (' + esc(ORIGEN[q.origen] || '') + ')').join(', ')}</div>` : ''}
     <div class="meta">${esc(p.radicado)} · programada ${fmt(p.fechaProgramada)}${p.peticionario && p.origen !== 'recorrido' ? ' · ' + esc(p.peticionario) : ''}${p.telefono ? ` · <a href="tel:${esc(p.telefono)}">${esc(p.telefono)}</a>` : ''}</div>
     <div class="bar" style="margin:10px 0 0"><a href="${esc(maps)}" target="_blank" rel="noopener"><button class="sm" type="button">Ver en mapa</button></a>${p.fotoKobo && /^https:\/\//.test(p.fotoKobo) ? `<a href="${esc(p.fotoKobo)}" target="_blank" rel="noopener"><button class="sm" type="button">Foto del recorrido</button></a>` : ''}
     <span class="sp" style="flex:1"></span><button class="sm" data-nosol="${esc(p.id)}">No solucionada</button><button class="ok big" data-atendida="${esc(p.id)}">Atendida</button></div></div>` };
@@ -303,6 +378,7 @@ function vConfig() { const c = cfg();
   ${TIPOS.map(t => `<label>Plazo · ${esc(t)} (días háb.)<input type="number" min="1" name="pl_${TIPOS.indexOf(t)}" value="${esc(c.plazos[t])}"></label>`).join('')}
   <label>Plazo falla de recorrido (días háb.)<input type="number" min="1" name="plazoFalla" value="${esc(c.plazoFalla)}"></label>
   <label>Plazo falla de recorrido LED/grúa (días háb.)<input type="number" min="1" name="plazoFallaLed" value="${esc(c.plazoFallaLed)}"></label>
+  <label>Plazo requerimiento interventoría (días háb.)<input type="number" min="1" name="plazoInterventoria" value="${esc(c.plazoInterventoria)}"></label>
   <label>Alerta "por vencer" (días háb.)<input type="number" min="0" name="alerta" value="${esc(c.alerta)}"></label>
   <label>Importar fallas de Kobo desde<input type="date" name="koboDesde" value="${esc(c.koboDesde)}"></label>
   <label class="w">Barrios o sectores adicionales (uno por línea)<textarea name="barriosExtra">${esc((c.barriosExtra || []).join('\n'))}</textarea></label>
@@ -326,6 +402,9 @@ function bind() {
   const inp = (id, fn) => { const e = $(id); if (e) e.oninput = e.onchange = () => { fn(e.value); const pos = e.selectionStart; render(); const n = $(id); if (n && n.tagName === 'INPUT') { n.focus(); try { n.setSelectionRange(pos, pos) } catch (_) { } } } };
   inp('#fq', x => S.f.q = x); inp('#fest', x => S.f.est = x); inp('#forg', x => S.f.origen = x); inp('#fbar', x => S.f.barrio = x);
   const fcf = $('#fc'); if (fcf) fcf.onsubmit = guardarConfig;
+  if (m.querySelector('[data-vinc],[data-desc]')) { const pares = paresCoinc();
+    m.querySelectorAll('[data-vinc]').forEach(e => e.onclick = async ev => { ev.stopPropagation(); const x = pares[+e.dataset.vinc]; e.disabled = true; try { await vincular(x.a, x.b); toast(x.a.radicado + ' y ' + x.b.radicado + ' vinculadas') } catch (err) { e.disabled = false; toast('No se pudo vincular: ' + (err.code || err.message)) } });
+    m.querySelectorAll('[data-desc]').forEach(e => e.onclick = async ev => { ev.stopPropagation(); const x = pares[+e.dataset.desc]; e.disabled = true; try { await descartar(x.a, x.b) } catch (err) { e.disabled = false; toast('No se pudo guardar: ' + (err.code || err.message)) } }); }
 }
 const ACT = { radicar: () => formPqr(null), programar: programar, jornada: crearJornada, kobo: traerKobo, excel: exportarExcel, limpiar: limpiarFallas };
 
@@ -345,21 +424,24 @@ async function crearConRadicado(prefijo, fecha, data, idFijo) {
     const c = await t.get(cref); const n = (c.exists() ? c.data().n : 0) + 1;
     const radicado = prefijo + '-' + y + '-' + String(n).padStart(3, '0');
     t.set(cref, { n }); t.set(pref, { ...data, radicado, creado: serverTimestamp(), creadoPor: S.nombre, actualizado: ahora() });
-    return radicado;
+    return { radicado, id: pref.id };
   });
 }
 
 function formPqr(p) {
   const nuevo = !p, puede = es('director', 'administrativo');
   p = p || { fechaRecibido: hoy(), canal: 'Presencial', tipo: 'Petición', tecnologia: 'No sabe', estado: 'Recibida', origen: 'ciudadano' };
-  const dis = puede ? '' : ' disabled', esF = p.origen === 'recorrido';
-  const o = dlg(`<h2>${nuevo ? 'Radicar PQR' : 'Editar ' + esc(p.radicado)}</h2><form class="f" id="fp">
+  const dis = puede ? '' : ' disabled', esF = p.origen === 'recorrido', esI = p.origen === 'interventoria';
+  const o = dlg(`<h2>${nuevo ? 'Radicar' : 'Editar ' + esc(p.radicado)}</h2><form class="f" id="fp">
+  ${nuevo ? `<div class="w seg"><label><input type="radio" name="origen" value="ciudadano" checked> PQR de ciudadano</label><label><input type="radio" name="origen" value="interventoria"> Requerimiento de interventoría</label></div>` : ''}
   <label>Fecha de recibido<input type="date" name="fechaRecibido" required value="${esc(p.fechaRecibido)}"${dis}></label>
-  ${esF ? '' : `<label>Canal<select name="canal"${dis}>${opts(CANALES, p.canal)}</select></label>`}
-  ${esF ? '' : `<label>Tipo<select name="tipo"${dis}>${opts(TIPOS, p.tipo)}</select></label><label>Radicado externo (opcional)<input name="radicadoExterno" value="${esc(p.radicadoExterno)}"${dis}></label>`}
-  ${esF ? '' : `<label>Peticionario<input name="peticionario" required value="${esc(p.peticionario)}"${dis}></label><label>Teléfono<input name="telefono" type="tel" value="${esc(p.telefono)}"${dis}></label>`}
+  ${esF ? '' : `<label class="sc">Canal<select name="canal"${dis}>${opts(CANALES, p.canal)}</select></label>`}
+  ${esF ? '' : `<label class="sc">Tipo<select name="tipo"${dis}>${opts(TIPOS, p.tipo)}</select></label><label><span id="lre">${esI ? 'No. requerimiento / oficio de interventoría' : 'Radicado externo (opcional)'}</span><input name="radicadoExterno" value="${esc(p.radicadoExterno)}"${dis}></label>`}
+  ${esF ? '' : `<label class="sc">Peticionario<input name="peticionario" value="${esc(p.peticionario)}"${dis}></label><label class="sc">Teléfono<input name="telefono" type="tel" value="${esc(p.telefono)}"${dis}></label>`}
   <label class="w">Dirección<input name="direccion" required value="${esc(p.direccion)}" placeholder="Ej: Calle 5 # 14-18, frente a la ferretería"${dis}></label>
   <label>Barrio / sector<input name="barrio" list="dlb" value="${esc(p.barrio)}"${dis}></label><label>Código de luminaria (si lo sabe)<input name="codigo" value="${esc(p.codigo)}"${dis}></label>
+  <label class="w">Coordenadas (opcional: "lat, lng" o enlace de Google Maps)<input name="gps" value="${tieneGps(p) ? p.lat + ', ' + p.lng : ''}" placeholder="5.198765, -74.893456"${dis}></label>
+  <div class="w" id="sug"></div>
   <div class="w"><div style="font-size:13.5px;color:var(--mut);font-weight:600;margin-bottom:4px">¿La luminaria es LED?</div><div class="seg">${TECNO.map(t => `<label><input type="radio" name="tecnologia" value="${t}" ${p.tecnologia === t ? 'checked' : ''}${dis}> ${t}</label>`).join('')}</div>
   <div class="meta" id="hgr" style="margin-top:6px"></div></div>
   <label class="w">Descripción<textarea name="descripcion"${dis}>${esc(p.descripcion)}</textarea></label>
@@ -368,15 +450,33 @@ function formPqr(p) {
   const fm = o.querySelector('#fp'), hg = o.querySelector('#hgr');
   const upd = () => { const t = fm.querySelector('input[name=tecnologia]:checked')?.value; hg.textContent = t === 'LED' ? 'Quedará marcada "Requiere grúa" para la programación de grúa.' : '' };
   fm.querySelectorAll('input[name=tecnologia]').forEach(r => r.onchange = upd); upd();
+  const origen = () => fm.querySelector('input[name=origen]:checked')?.value || p.origen;
+  const updOrigen = () => { const i = origen() === 'interventoria'; fm.querySelectorAll('.sc').forEach(x => x.style.display = i ? 'none' : ''); const l = o.querySelector('#lre'); if (l) l.textContent = i ? 'No. requerimiento / oficio de interventoría' : 'Radicado externo (opcional)'; o.querySelector('h2').textContent = nuevo ? (i ? 'Radicar requerimiento de interventoría' : 'Radicar PQR') : o.querySelector('h2').textContent };
+  fm.querySelectorAll('input[name=origen]').forEach(r => r.onchange = updOrigen); updOrigen();
+  /* sugerencias en vivo */
+  const elegidas = new Set(); let tm;
+  const sugerir = () => { const g = parseGps(val(fm, 'gps')); const borr = { id: p.id || '__nuevo', grupo: p.grupo, descartes: p.descartes, direccion: val(fm, 'direccion'), barrio: val(fm, 'barrio'), codigo: val(fm, 'codigo'), ...(g || {}) };
+    const c = (borr.direccion || borr.codigo || g) ? candidatos(borr).slice(0, 6) : []; const box = o.querySelector('#sug');
+    box.innerHTML = c.length ? `<div class="note" style="margin:0;border-left:4px solid var(--amb)"><b>Posibles coincidencias</b> — marque las que sean el mismo punto para vincularlas al guardar:<div class="list" style="margin-top:8px">${c.map(x => `<label style="display:flex;gap:10px;align-items:flex-start;font-size:14.5px;color:var(--ink);font-weight:400"><input type="checkbox" class="chk" data-vs="${esc(x.q.id)}" ${elegidas.has(x.q.id) ? 'checked' : ''}><span><b>${esc(x.q.radicado)}</b> · ${esc(ORIGEN[x.q.origen] || '')} · ${esc(x.q.direccion)}${x.q.codigo ? ' · ' + esc(x.q.codigo) : ''} · ${esc(x.q.estado)}<br><span class="meta">${x.s}% · ${esc(x.r.join(' · '))}</span></span></label>`).join('')}</div></div>` : '';
+    box.querySelectorAll('[data-vs]').forEach(cb => cb.onchange = () => cb.checked ? elegidas.add(cb.dataset.vs) : elegidas.delete(cb.dataset.vs)) };
+  ['direccion', 'barrio', 'codigo', 'gps'].forEach(k => { const el = fm.elements[k]; if (el) el.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(sugerir, 350) }) });
+  if (puede) sugerir();
   fm.onsubmit = async e => { e.preventDefault(); const b = fm.querySelector('button.pri'); b.disabled = true;
     const d = {}; ['fechaRecibido', 'canal', 'tipo', 'radicadoExterno', 'peticionario', 'telefono', 'direccion', 'barrio', 'codigo', 'descripcion'].forEach(k => { if (fm.elements[k]) d[k] = val(fm, k) });
     d.tecnologia = fm.querySelector('input[name=tecnologia]:checked')?.value || 'No sabe';
+    const g = parseGps(val(fm, 'gps')); if (g) { d.lat = g.lat; d.lng = g.lng } else if (val(fm, 'gps') === '') { d.lat = null; d.lng = null }
+    const org = origen();
+    if (org === 'interventoria') { d.tipo = TIPO_INT; d.canal = 'Remitido por interventoría'; d.peticionario = d.peticionario || 'Interventoría' }
+    else if (!d.peticionario && !esF) { b.disabled = false; toast('Escriba el nombre del peticionario'); return }
     try {
       if (nuevo) {
-        d.origen = 'ciudadano'; d.estado = 'Recibida'; d.requiereGrua = d.tecnologia === 'LED'; d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
+        d.origen = org; d.estado = 'Recibida'; d.requiereGrua = d.tecnologia === 'LED'; d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
         d.historial = [{ f: ahora(), u: S.nombre, t: 'Radicada' }];
-        const r = await crearConRadicado('PQR', d.fechaRecibido, d); cerrar(); toast(r + ' radicada · vence ' + fmt(d.vence));
+        const r = await crearConRadicado(org === 'interventoria' ? 'INT' : 'PQR', d.fechaRecibido, d);
+        for (const id of elegidas) { const q = S.pqrs.find(x => x.id === id); if (q) await vincular({ ...d, id: r.id, radicado: r.radicado }, q) }
+        cerrar(); toast(r.radicado + ' radicada · vence ' + fmt(d.vence) + (elegidas.size ? ' · vinculada con ' + elegidas.size : ''));
       } else {
+        for (const id of elegidas) { const q = S.pqrs.find(x => x.id === id); if (q) await vincular(p, q) }
         if (d.tecnologia !== p.tecnologia && d.tecnologia === 'LED') d.requiereGrua = true;
         d.plazo = plazoDe({ ...p, ...d }); d.vence = sumarHabiles(d.fechaRecibido, d.plazo); d.historial = hist(p, 'Datos editados'); d.actualizado = ahora();
         await updateDoc(doc(db, 'pqrs', p.id), d); cerrar(); toast('Cambios guardados');
@@ -397,19 +497,28 @@ function verPqr(p) { if (!p) return; const s = sem(p), dir = es('director'), sta
   ${p.fechaProgramada ? `<tr><th>Programada</th><td>${fmt(p.fechaProgramada)}${j ? ' · jornada de grúa' : ''}</td></tr>` : ''}
   ${p.fechaAtencion ? `<tr><th>Atendida</th><td>${fmt(p.fechaAtencion)} · Cuadrilla</td></tr>` : ''}
   ${p.motivoNoSolucion ? `<tr><th>No solucionada</th><td>${esc(p.motivoNoSolucion)}</td></tr>` : ''}
+  <tr><th>Origen</th><td>${esc(ORIGEN[p.origen] || p.origen)}${tieneGps(p) ? ` · <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${p.lat}, ${p.lng}</a>` : ''}</td></tr>
   ${p.fotoKobo && /^https:\/\//.test(p.fotoKobo) ? `<tr><th>Foto recorrido</th><td><a href="${esc(p.fotoKobo)}" target="_blank" rel="noopener">Ver en Kobo</a></td></tr>` : ''}
   </tbody></table>
+  ${grupoDe(p).length ? `<h3>Vinculadas (se atienden juntas)</h3><div class="list">${grupoDe(p).map(q => item(q)).join('')}</div>${staff ? '<div class="acts"><button class="sm" id="desv">Desvincular este registro</button></div>' : ''}` : ''}
+  ${staff && abierta(p) && candidatos(p).length ? `<h3>Posibles coincidencias</h3><div class="list">${candidatos(p).slice(0, 5).map((x, i) => `<div class="note" style="margin:0;background:var(--card);border:1px solid var(--line)"><b>${esc(x.q.radicado)}</b> · ${esc(ORIGEN[x.q.origen] || '')} · ${esc(x.q.direccion)}${x.q.codigo ? ' · ' + esc(x.q.codigo) : ''}<br><span class="meta">${x.s}% · ${esc(x.r.join(' · '))}</span><div class="acts" style="margin-top:6px"><button class="sm" data-cd="${i}">No es el mismo</button><button class="sm dk" data-cv="${i}">Vincular</button></div></div>`).join('')}</div>` : ''}
   ${(p.historial || []).length ? `<h3>Historial</h3><ul class="hist">${p.historial.slice().reverse().map(h => `<li>${esc(h.f)} · ${esc(h.u)}: ${esc(h.t)}</li>`).join('')}</ul>` : ''}
   ${dir && abierta(p) ? `<form class="f" id="fx" style="margin-top:14px"><label>Programar para<input type="date" name="fp" value="${esc(p.fechaProgramada || hoy())}"></label>
    <label style="display:flex;gap:8px;align-items:center;align-self:end;font-size:15px;color:var(--ink)"><input type="checkbox" class="chk" name="gr" ${p.requiereGrua ? 'checked' : ''}> Requiere grúa</label></form>` : ''}
   <div class="acts">${dir ? '<button id="anu">Anular</button><button id="tra">Trasladada</button>' : ''}<span class="sp"></span><button data-x>Cerrar</button>
   ${staff ? '<button id="edi">Editar</button>' : ''}${dir && abierta(p) ? '<button class="dk" id="prg">Programar</button>' : ''}${staff && abierta(p) ? '<button class="ok" id="ate">Atendida</button>' : ''}${dir && !abierta(p) ? '<button id="rea">Reabrir</button>' : ''}</div>`);
   const on = (id, fn) => { const b = o.querySelector(id); if (b) b.onclick = fn };
+  const cands = candidatos(p).slice(0, 5);
+  o.querySelectorAll('[data-cv]').forEach(e => e.onclick = async () => { e.disabled = true; try { await vincular(p, cands[+e.dataset.cv].q); cerrar(); toast('Vinculadas') } catch (err) { e.disabled = false; toast('No se pudo vincular: ' + (err.code || err.message)) } });
+  o.querySelectorAll('[data-cd]').forEach(e => e.onclick = async () => { e.disabled = true; try { await descartar(p, cands[+e.dataset.cd].q); cerrar() } catch (err) { e.disabled = false; toast('No se pudo guardar') } });
+  on('#desv', async () => { try { await updateDoc(doc(db, 'pqrs', p.id), { grupo: '', historial: hist(p, 'Desvinculada'), actualizado: ahora() }); cerrar(); toast('Desvinculada') } catch (e) { toast('No se pudo desvincular') } });
+  o.querySelectorAll('.list [data-p]').forEach(e => e.onclick = () => verPqr(S.pqrs.find(x => x.id === e.dataset.p)));
   on('#edi', () => formPqr(p));
   on('#ate', () => dlgAtendida(p));
   on('#prg', async () => { const fx = o.querySelector('#fx'); const gr = fx.elements.gr.checked; const f = val(fx, 'fp');
     try { if (gr && !p.jornadaId) { await updateDoc(doc(db, 'pqrs', p.id), { requiereGrua: true, historial: hist(p, 'Marcada para grúa: prográmela en una jornada'), actualizado: ahora() }); cerrar(); toast('Marcada para grúa. Prográmela en la pestaña Grúa.'); return }
-      await updateDoc(doc(db, 'pqrs', p.id), { estado: 'Programada', fechaProgramada: f, requiereGrua: gr, motivoNoSolucion: '', historial: hist(p, 'Programada para el ' + fmt(f)), actualizado: ahora() }); cerrar(); toast('Programada para el ' + fmt(f)) } catch (e) { toast('No se pudo programar: ' + (e.code || e.message)) } });
+      for (const id of expandir([p.id])) { const q = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, requiereGrua: id === p.id ? gr : !!q.requiereGrua, motivoNoSolucion: '', historial: hist(q, 'Programada para el ' + fmt(f) + (id === p.id ? '' : ' (vinculada con ' + p.radicado + ')')), actualizado: ahora() }) }
+      cerrar(); toast('Programada para el ' + fmt(f) + (grupoDe(p).length ? ' con sus vinculadas' : '')) } catch (e) { toast('No se pudo programar: ' + (e.code || e.message)) } });
   on('#anu', () => confirmar('¿Anular ' + p.radicado + '?', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Anulada', historial: hist(p, 'Anulada'), actualizado: ahora() })));
   on('#tra', () => confirmar('¿Marcar ' + p.radicado + ' como trasladada por competencia?', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Trasladada', historial: hist(p, 'Trasladada por competencia'), actualizado: ahora() })));
   on('#rea', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Recibida', fechaAtencion: '', fechaProgramada: '', jornadaId: '', historial: hist(p, 'Reabierta'), actualizado: ahora() }).then(cerrar));
@@ -417,10 +526,12 @@ function verPqr(p) { if (!p) return; const s = sem(p), dir = es('director'), sta
 
 function dlgAtendida(p) { if (!p) return;
   const o = dlg(`<h2>Atendida · ${esc(p.radicado)}</h2><p>${esc(p.direccion)}${p.barrio ? ' · ' + esc(p.barrio) : ''}</p><form class="f" id="fa"><label>Fecha de atención<input type="date" name="fa" value="${hoy()}" max="${hoy()}"></label></form>
-  <p class="meta">Recuerde cerrarla también en el SIAP con la foto, el código, el trabajo y el material.</p>
+  ${grupoDe(p).filter(abierta).length ? `<p class="note">También quedarán atendidas: ${grupoDe(p).filter(abierta).map(q => esc(q.radicado)).join(', ')}</p>` : ''}<p class="meta">Recuerde cerrarla también en el SIAP con la foto, el código, el trabajo y el material.</p>
   <div class="acts"><button data-x>Cancelar</button><button class="ok big" id="ok">Confirmar atendida</button></div>`);
   o.querySelector('#ok').onclick = async e => { e.target.disabled = true; const f = val(o.querySelector('#fa'), 'fa') || hoy();
-    try { await updateDoc(doc(db, 'pqrs', p.id), { estado: 'Atendida', fechaAtencion: f, motivoNoSolucion: '', historial: hist(p, 'Atendida (Cuadrilla)'), actualizado: ahora() }); cerrar(); toast('Marcada como atendida') }
+    try { await updateDoc(doc(db, 'pqrs', p.id), { estado: 'Atendida', fechaAtencion: f, motivoNoSolucion: '', historial: hist(p, 'Atendida (Cuadrilla)'), actualizado: ahora() });
+      const vs = grupoDe(p).filter(abierta); for (const q of vs) await updateDoc(doc(db, 'pqrs', q.id), { estado: 'Atendida', fechaAtencion: f, motivoNoSolucion: '', historial: hist(q, 'Atendida junto con ' + p.radicado + ' (Cuadrilla)'), actualizado: ahora() });
+      cerrar(); toast('Marcada como atendida' + (vs.length ? ' junto con ' + vs.length + ' vinculada(s)' : '')) }
     catch (err) { e.target.disabled = false; toast('No se pudo guardar: ' + (err.code || err.message)) } };
 }
 function dlgNoSol(p) { if (!p) return;
@@ -432,10 +543,10 @@ function dlgNoSol(p) { if (!p) return;
 }
 
 /* ---------------- programación ---------------- */
-async function programar() { const f = $('#fprog')?.value; const ids = [...S.sel]; if (!ids.length) { toast('Marque al menos una PQR'); return } if (!f) { toast('Elija la fecha'); return }
+async function programar() { const f = $('#fprog')?.value; const ids = expandir([...S.sel]); if (!ids.length) { toast('Marque al menos una PQR'); return } if (!f) { toast('Elija la fecha'); return }
   try { for (const id of ids) { const p = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, motivoNoSolucion: '', historial: hist(p, 'Programada para el ' + fmt(f)), actualizado: ahora() }) }
     S.sel.clear(); toast(ids.length + ' PQR programadas para el ' + fmt(f)); render() } catch (e) { toast('No se pudo programar: ' + (e.code || e.message)) } }
-async function crearJornada() { const f = $('#fjor')?.value; const ids = [...S.sel]; if (!ids.length) { toast('Marque al menos una PQR'); return } if (!f) { toast('Elija la fecha'); return }
+async function crearJornada() { const f = $('#fjor')?.value; const ids = expandir([...S.sel]); if (!ids.length) { toast('Marque al menos una PQR'); return } if (!f) { toast('Elija la fecha'); return }
   try { const jref = doc(collection(db, 'jornadas')); await setDoc(jref, { fecha: f, estado: 'Programada', notas: '', creado: ahora() });
     for (const id of ids) { const p = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, jornadaId: jref.id, requiereGrua: true, motivoNoSolucion: '', historial: hist(p, 'Programada en jornada de grúa del ' + fmt(f)), actualizado: ahora() }) }
     S.sel.clear(); toast('Jornada de grúa del ' + fmt(f) + ' con ' + ids.length + ' PQR'); render() } catch (e) { toast('No se pudo crear la jornada: ' + (e.code || e.message)) } }
@@ -459,7 +570,7 @@ function verJornada(j) { if (!j) return; const ps = S.pqrs.filter(p => p.jornada
 /* ---------------- configuración ---------------- */
 async function guardarConfig(e) { e.preventDefault(); const fm = e.target; const c = cfg(); const plazos = {};
   TIPOS.forEach((t, i) => plazos[t] = Math.max(1, +val(fm, 'pl_' + i) || c.plazos[t]));
-  const d = { koboDesde: val(fm, 'koboDesde'), plazos, plazoFalla: Math.max(1, +val(fm, 'plazoFalla') || 5), plazoFallaLed: Math.max(1, +val(fm, 'plazoFallaLed') || 15), alerta: Math.max(0, +val(fm, 'alerta') || 0), barriosExtra: val(fm, 'barriosExtra').split('\n').map(x => x.trim()).filter(Boolean) };
+  const d = { koboDesde: val(fm, 'koboDesde'), plazos, plazoFalla: Math.max(1, +val(fm, 'plazoFalla') || 5), plazoFallaLed: Math.max(1, +val(fm, 'plazoFallaLed') || 15), plazoInterventoria: Math.max(1, +val(fm, 'plazoInterventoria') || 5), alerta: Math.max(0, +val(fm, 'alerta') || 0), barriosExtra: val(fm, 'barriosExtra').split('\n').map(x => x.trim()).filter(Boolean) };
   try { await setDoc(doc(db, 'config', 'general'), d); toast('Configuración guardada') } catch (err) { toast('No se pudo guardar: ' + (err.code || err.message)) } }
 
 /* ---------------- Kobo ---------------- */
@@ -471,18 +582,18 @@ async function traerKobo() {
     const token = await auth.currentUser.getIdToken();
     const r = await fetch('/api/kobo?desde=' + desde, { headers: { Authorization: 'Bearer ' + token } });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('HTTP ' + r.status));
-    const { fallas } = await r.json(); let n = 0, rep = 0;
+    const { fallas } = await r.json(); let n = 0, rep = 0, conC = 0;
     for (const f of fallas) {
       if (f.fecha < desde) continue;
       const id = 'kobo-' + f.koboId; if (S.pqrs.some(p => p.id === id)) { rep++; continue }
       const led = /led/i.test(f.tecnologia || '');
       const d = { origen: 'recorrido', tipo: TIPO_FALLA, canal: 'Recorrido nocturno', fechaRecibido: f.fecha, direccion: limpiar(f.direccion), barrio: limpiar(f.barrio), codigo: limpiar(f.codigo).toUpperCase(),
         tecnologia: led ? 'LED' : (/sodio/i.test(f.tecnologia || '') ? 'Sodio' : 'No sabe'), tipoFalla: limpiar(f.tipoFalla), descripcion: 'Falla detectada en recorrido nocturno: ' + limpiar(f.tipoFalla || 'sin tipo'),
-        fotoKobo: f.foto || '', koboId: f.koboId, estado: 'Recibida', requiereGrua: led, historial: [{ f: ahora(), u: S.nombre, t: 'Importada de Kobo (recorrido del ' + fmt(f.fecha) + ')' }] };
+        fotoKobo: f.foto || '', koboId: f.koboId, ...(typeof f.lat === 'number' && typeof f.lng === 'number' ? { lat: f.lat, lng: f.lng } : {}), estado: 'Recibida', requiereGrua: led, historial: [{ f: ahora(), u: S.nombre, t: 'Importada de Kobo (recorrido del ' + fmt(f.fecha) + ')' }] };
       d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
-      const res = await crearConRadicado('REC', d.fechaRecibido, d, id); if (res) n++; else rep++;
+      const res = await crearConRadicado('REC', d.fechaRecibido, d, id); if (res) { n++; if (candidatos({ ...d, id }).length) conC++ } else rep++;
     }
-    toast(n ? n + ' fallas nuevas importadas de Kobo' : 'No hay fallas nuevas en Kobo (' + rep + ' ya estaban)');
+    toast(n ? n + ' fallas nuevas importadas de Kobo' + (conC ? ' · ' + conC + ' con posibles coincidencias: revíselas en "Coincidencias"' : '') : 'No hay fallas nuevas en Kobo (' + rep + ' ya estaban)');
   } catch (e) { console.error(e); toast('No se pudo consultar Kobo: ' + e.message) }
 }
 
@@ -499,7 +610,7 @@ async function limpiarFallas() {
 /* ---------------- Excel ---------------- */
 async function exportarExcel() {
   if (!window.XLSX) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s) });
-  const filas = filtrar().map(p => ({ Radicado: p.radicado, Origen: p.origen === 'recorrido' ? 'Recorrido nocturno' : 'Ciudadano', 'Fecha recibido': fmt(p.fechaRecibido), Canal: p.canal || '', Tipo: p.tipo, 'Radicado externo': p.radicadoExterno || '',
+  const filas = filtrar().map(p => ({ Radicado: p.radicado, Origen: ORIGEN[p.origen] || p.origen, 'Vinculada con': grupoDe(p).map(q => q.radicado).join(', '), Latitud: tieneGps(p) ? p.lat : '', Longitud: tieneGps(p) ? p.lng : '', 'Fecha recibido': fmt(p.fechaRecibido), Canal: p.canal || '', Tipo: p.tipo, 'Radicado externo': p.radicadoExterno || '',
     Peticionario: p.peticionario || '', Teléfono: p.telefono || '', Dirección: p.direccion || '', Barrio: p.barrio || '', Código: p.codigo || '', Tecnología: p.tecnologia || '', 'Requiere grúa': p.requiereGrua ? 'Sí' : 'No',
     Descripción: p.descripcion || '', Estado: p.estado, 'Fecha programada': fmt(p.fechaProgramada), 'Fecha atención': fmt(p.fechaAtencion), 'Plazo (d. háb.)': p.plazo, Vence: fmt(p.vence), Situación: sem(p).t, 'Motivo no solucionada': p.motivoNoSolucion || '', 'Foto Kobo': p.fotoKobo || '' }));
   const ws = XLSX.utils.json_to_sheet(filas); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'PQR'); XLSX.writeFile(wb, 'PQR_' + hoy() + '.xlsx');
