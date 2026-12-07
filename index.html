@@ -117,7 +117,7 @@ const TECNO = ['LED', 'Sodio', 'No sabe'];
 const ABIERTOS = ['Recibida', 'Programada', 'No solucionada'];
 const MOTIVOS = ['Requiere grúa', 'Requiere material', 'Depende de un tercero (red, poda, obra)', 'No se encontró la dirección', 'Otro'];
 const BARRIOS = ["Antiguo Fernández","Antiguo Matadero","Antonio Galán","Artemio de Jesús Caviedes","Bocaneme I","Bosques de la Hacienda","Buena Vista","Callejón San Pedro","Carlos Alberto Rubio","Centro","Ciudadela Comunitaria","Comunitaria San Sebastián","Condominio El Remanso","Condominio Mariquita Real","Conjunto Bosques de la Estancia","Conjunto Los Mangostinos","El Bosque","El Carmen","El Divino Niño","El Dorado","El Encanto","El Jardín","El Oasis","El Poblado","El Porvenir","El Rodeo","El Triunfo","Getsemaní - Canelos","Honorio Moreno","Inv. Puerto Amor","Inv. William Rubio","José Celestino Mutis","Juan XXIII","La Arenera","La Concordia","La Ermita","La Estación","La Paz","Las Palmeras","Los Álamos","Los Comuneros","Los Pinos","Los Sauces","Mariquita 2000","Milcíades Garavito","Mujeres Solidarias","Nuevo Fernández","Nuevo Horizonte","Portal San Sebastián","Porvenir 2","Primera de Mayo","Protecho","Protecho 2","Quintas de San Pedro","San Lorenzo","Santa Lucía","Telecom","Turbay Ayala","Urbanización San Carlos","Villa Cecilia","Villa del Lago","Villa del Sol","Villa Esperanza","Villa Glacial","Villa Holanda","Villa Janeth","Villa Magisterial","Villa Marqueta","Villa Kolping","Yuldama","Vía La Gaviota","La Tijera"];
-const DEF = { plazos: { 'Petición': 15, 'Queja': 15, 'Reclamo': 15, 'Sugerencia': 15, 'Denuncia': 15, 'Solicitud de expansión': 15, 'Solicitud de modernización': 15, 'Solicitud de documentos o información': 10, 'Consulta': 30 }, plazoFalla: 5, plazoFallaLed: 15, alerta: 3, barriosExtra: [] };
+const DEF = { plazos: { 'Petición': 15, 'Queja': 15, 'Reclamo': 15, 'Sugerencia': 15, 'Denuncia': 15, 'Solicitud de expansión': 15, 'Solicitud de modernización': 15, 'Solicitud de documentos o información': 10, 'Consulta': 30 }, plazoFalla: 5, plazoFallaLed: 15, alerta: 3, barriosExtra: [], koboDesde: '' };
 const ROLES = { director: 'Director', administrativo: 'Administrativo', cuadrilla: 'Cuadrilla' };
 
 /* ---------------- estado ---------------- */
@@ -304,9 +304,14 @@ function vConfig() { const c = cfg();
   <label>Plazo falla de recorrido (días háb.)<input type="number" min="1" name="plazoFalla" value="${esc(c.plazoFalla)}"></label>
   <label>Plazo falla de recorrido LED/grúa (días háb.)<input type="number" min="1" name="plazoFallaLed" value="${esc(c.plazoFallaLed)}"></label>
   <label>Alerta "por vencer" (días háb.)<input type="number" min="0" name="alerta" value="${esc(c.alerta)}"></label>
+  <label>Importar fallas de Kobo desde<input type="date" name="koboDesde" value="${esc(c.koboDesde)}"></label>
   <label class="w">Barrios o sectores adicionales (uno por línea)<textarea name="barriosExtra">${esc((c.barriosExtra || []).join('\n'))}</textarea></label>
   <p class="w meta">Los plazos nuevos aplican a las PQR que se radiquen desde ahora. Plazos legales de referencia: Ley 1755 de 2015, art. 14.</p>
-  <div class="acts w"><button class="pri">Guardar configuración</button></div></form>` }
+  <div class="acts w"><button class="pri">Guardar configuración</button></div></form>
+  <h3>Limpiar fallas de recorrido antiguas</h3>
+  <p class="meta" style="margin-top:0">Borra las fallas de recorrido nocturno <b>anteriores</b> a la fecha que siguen en estado "Recibida" (las que nadie ha programado ni tocado). Las programadas, atendidas o con cambios se conservan. Además, la fecha queda como "Importar fallas de Kobo desde", para que no vuelvan a entrar.</p>
+  <div class="bar"><label style="flex:0 1 220px;font-size:13.5px;color:var(--mut);font-weight:600">Borrar las anteriores a<input type="date" id="flimp" value="${esc(c.koboDesde || hoy())}"></label>
+  <button data-act="limpiar" style="align-self:flex-end">Ver cuántas y borrar</button></div>` }
 
 /* ---------------- eventos ---------------- */
 function bind() {
@@ -322,7 +327,7 @@ function bind() {
   inp('#fq', x => S.f.q = x); inp('#fest', x => S.f.est = x); inp('#forg', x => S.f.origen = x); inp('#fbar', x => S.f.barrio = x);
   const fcf = $('#fc'); if (fcf) fcf.onsubmit = guardarConfig;
 }
-const ACT = { radicar: () => formPqr(null), programar: programar, jornada: crearJornada, kobo: traerKobo, excel: exportarExcel };
+const ACT = { radicar: () => formPqr(null), programar: programar, jornada: crearJornada, kobo: traerKobo, excel: exportarExcel, limpiar: limpiarFallas };
 
 /* ---------------- diálogos ---------------- */
 function dlg(html) { $('#ovl').innerHTML = `<div class="ov"><div class="dlg">${html}</div></div>`; const o = $('#ovl .ov'); o.onclick = e => { if (e.target === o) cerrar() }; o.querySelectorAll('[data-x]').forEach(b => b.onclick = cerrar); document.onkeydown = e => { if (e.key === 'Escape') cerrar() }; return o }
@@ -454,13 +459,13 @@ function verJornada(j) { if (!j) return; const ps = S.pqrs.filter(p => p.jornada
 /* ---------------- configuración ---------------- */
 async function guardarConfig(e) { e.preventDefault(); const fm = e.target; const c = cfg(); const plazos = {};
   TIPOS.forEach((t, i) => plazos[t] = Math.max(1, +val(fm, 'pl_' + i) || c.plazos[t]));
-  const d = { plazos, plazoFalla: Math.max(1, +val(fm, 'plazoFalla') || 5), plazoFallaLed: Math.max(1, +val(fm, 'plazoFallaLed') || 15), alerta: Math.max(0, +val(fm, 'alerta') || 0), barriosExtra: val(fm, 'barriosExtra').split('\n').map(x => x.trim()).filter(Boolean) };
+  const d = { koboDesde: val(fm, 'koboDesde'), plazos, plazoFalla: Math.max(1, +val(fm, 'plazoFalla') || 5), plazoFallaLed: Math.max(1, +val(fm, 'plazoFallaLed') || 15), alerta: Math.max(0, +val(fm, 'alerta') || 0), barriosExtra: val(fm, 'barriosExtra').split('\n').map(x => x.trim()).filter(Boolean) };
   try { await setDoc(doc(db, 'config', 'general'), d); toast('Configuración guardada') } catch (err) { toast('No se pudo guardar: ' + (err.code || err.message)) } }
 
 /* ---------------- Kobo ---------------- */
 const limpiar = s => String(s || '').replace(/\s+/g, ' ').trim();
 async function traerKobo() {
-  const desde = iso(mas(new Date(), -45));
+  const desde = cfg().koboDesde || iso(mas(new Date(), -45));
   toast('Consultando Kobo…');
   try {
     const token = await auth.currentUser.getIdToken();
@@ -468,6 +473,7 @@ async function traerKobo() {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('HTTP ' + r.status));
     const { fallas } = await r.json(); let n = 0, rep = 0;
     for (const f of fallas) {
+      if (f.fecha < desde) continue;
       const id = 'kobo-' + f.koboId; if (S.pqrs.some(p => p.id === id)) { rep++; continue }
       const led = /led/i.test(f.tecnologia || '');
       const d = { origen: 'recorrido', tipo: TIPO_FALLA, canal: 'Recorrido nocturno', fechaRecibido: f.fecha, direccion: limpiar(f.direccion), barrio: limpiar(f.barrio), codigo: limpiar(f.codigo).toUpperCase(),
@@ -478,6 +484,16 @@ async function traerKobo() {
     }
     toast(n ? n + ' fallas nuevas importadas de Kobo' : 'No hay fallas nuevas en Kobo (' + rep + ' ya estaban)');
   } catch (e) { console.error(e); toast('No se pudo consultar Kobo: ' + e.message) }
+}
+
+async function limpiarFallas() {
+  const f = $('#flimp')?.value; if (!f) { toast('Elija la fecha'); return }
+  const l = S.pqrs.filter(p => p.origen === 'recorrido' && p.estado === 'Recibida' && (p.fechaRecibido || '') < f);
+  const otras = S.pqrs.filter(p => p.origen === 'recorrido' && p.estado !== 'Recibida' && (p.fechaRecibido || '') < f).length;
+  if (!l.length) { await setDoc(doc(db, 'config', 'general'), { ...S.cfg, koboDesde: f }); toast('No hay fallas para borrar. Kobo importará desde el ' + fmt(f)); return }
+  confirmar('¿Borrar ' + l.length + ' fallas de recorrido anteriores al ' + fmt(f) + '? No se puede deshacer.' + (otras ? ' Se conservan ' + otras + ' que ya tienen gestión.' : ''), async () => {
+    try { await setDoc(doc(db, 'config', 'general'), { ...S.cfg, koboDesde: f }); let n = 0; for (const p of l) { await deleteDoc(doc(db, 'pqrs', p.id)); n++ }
+      toast(n + ' fallas borradas. Kobo importará desde el ' + fmt(f)) } catch (e) { toast('No se pudo completar: ' + (e.code || e.message)) } });
 }
 
 /* ---------------- Excel ---------------- */
