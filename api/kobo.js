@@ -48,7 +48,8 @@ export default async function handler(req, res) {
         codigo: limpio(s.CODIGO),
         tecnologia: limpio(s.TECNOLOGIA),
         tipoFalla: limpio(s.TIPO_DE_FALLA),
-        foto: foto ? foto.download_url : ''
+        foto: foto ? foto.download_url : '',
+        ...(Array.isArray(s._geolocation) && typeof s._geolocation[0] === 'number' ? { lat: +s._geolocation[0].toFixed(6), lng: +s._geolocation[1].toFixed(6) } : {})
       };
     })
     .sort((a, b) => a.koboId - b.koboId);
