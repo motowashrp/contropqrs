@@ -126,6 +126,12 @@ const S = { user: null, rol: null, nombre: '', pqrs: [], jornadas: [], cfg: { ..
 const cfg = () => ({ ...DEF, ...S.cfg, plazos: { ...DEF.plazos, ...(S.cfg.plazos || {}) } });
 const es = (...r) => r.includes(S.rol);
 const barrios = () => [...BARRIOS, ...(cfg().barriosExtra || [])].sort((a, b) => a.localeCompare(b, 'es'));
+/* Regla de grúa: toda luminaria LED va con grúa (PQR, interventoría y Kobo). Sodio solo si se marca a mano o la cuadrilla la devuelve. */
+const gruaPorRegla = tecnologia => /led/i.test(tecnologia || '');
+const atrasada = p => p.estado === 'Programada' && !!p.fechaProgramada && p.fechaProgramada < hoy();
+function datosGrua(p, gr, motivo) { const q = { ...p, requiereGrua: gr }; const d = { requiereGrua: gr, gruaDefinida: true };
+  if (p.tipo === TIPO_FALLA) { d.plazo = plazoDe(q); d.vence = sumarHabiles(p.fechaRecibido, d.plazo) }
+  d.historial = hist(p, motivo || (gr ? 'Definida: requiere grúa' : 'Definida: sin grúa (escalera)')); d.actualizado = ahora(); return d }
 function plazoDe(p) { const c = cfg(); if (p.tipo === TIPO_FALLA) return p.requiereGrua ? +c.plazoFallaLed : +c.plazoFalla; if (p.tipo === TIPO_INT) return +c.plazoInterventoria; return +(c.plazos[p.tipo] ?? 15) }
 
 /* Situación de vencimiento */
@@ -268,8 +274,9 @@ function render() {
 /* ---------------- tarjetas ---------------- */
 function item(p, extra = '') {
   const s = sem(p);
-  return `<div class="item ${s.c}" data-p="${esc(p.id)}"><div class="l1">${extra}<b>${esc(p.radicado)}</b><span class="tag">${esc(p.tipo)}</span><span class="tag ${s.c}">${esc(s.t)}</span>${p.requiereGrua ? '<span class="tag b">Grúa</span>' : ''}${p.origen === 'interventoria' ? '<span class="tag">Interventoría</span>' : ''}${grupoDe(p).length ? `<span class="tag b">Vinculada ×${grupoDe(p).length}</span>` : ''}</div>
+  return `<div class="item ${s.c}" data-p="${esc(p.id)}"><div class="l1">${extra}<b>${esc(p.radicado)}</b><span class="tag">${esc(p.tipo)}</span><span class="tag ${s.c}">${esc(s.t)}</span>${p.requiereGrua ? '<span class="tag b">Grúa</span>' : ''}${atrasada(p) ? '<span class="tag r">Atrasada</span>' : ''}${p.estado === 'No solucionada' && p.motivoNoSolucion ? '<span class="tag r">Devuelta</span>' : ''}${p.origen === 'interventoria' ? '<span class="tag">Interventoría</span>' : ''}${grupoDe(p).length ? `<span class="tag b">Vinculada ×${grupoDe(p).length}</span>` : ''}</div>
   <div>${esc(p.direccion)}${p.barrio ? ' · ' + esc(p.barrio) : ''}${p.codigo ? ' · ' + esc(p.codigo) : ''}</div>
+  ${p.estado === 'No solucionada' && p.motivoNoSolucion ? `<div class="meta" style="color:var(--red)">Devuelta por la cuadrilla: ${esc(p.motivoNoSolucion)}</div>` : ''}
   <div class="meta">${fmt(p.fechaRecibido)} · ${esc(p.estado)}${p.fechaProgramada ? ' · programada ' + fmt(p.fechaProgramada) : ''}${p.tecnologia ? ' · ' + esc(p.tecnologia) : ''}${p.peticionario ? ' · ' + esc(p.peticionario) : ''}</div></div>`;
 }
 
@@ -289,6 +296,8 @@ function vTablero() {
   <div class="kpi a" data-go="pqr:porvencer"><b>${por.length}</b><span>Vencen en ≤ ${cfg().alerta} días háb.</span></div>
   <div class="kpi" data-go="programar"><b>${sinProg.length}</b><span>Por programar</span></div>
   <div class="kpi" data-go="grua"><b>${sinProg.filter(p => p.requiereGrua).length}</b><span>Requieren grúa sin programar</span></div>
+  <div class="kpi r" data-go="programar"><b>${ab.filter(atrasada).length}</b><span>Programadas sin atender (atrasadas)</span></div>
+  <div class="kpi r" data-go="programar"><b>${ab.filter(p => p.estado === 'No solucionada').length}</b><span>Devueltas por la cuadrilla</span></div>
   <div class="kpi" data-go="pqr:recorrido"><b>${rec}</b><span>Fallas de recorrido abiertas</span></div>
   <div class="kpi" data-go="pqr:interventoria"><b>${ab.filter(p => p.origen === 'interventoria').length}</b><span>Requerimientos de interventoría abiertos</span></div>
   <div class="kpi a" data-go="coincidencias"><b>${paresCoinc().length}</b><span>Posibles duplicados por revisar</span></div>
@@ -331,12 +340,15 @@ function vCoinc() { const l = paresCoinc();
 function vProgramar() {
   const pend = S.pqrs.filter(p => abierta(p) && p.estado !== 'Programada').sort(urg);
   const esc_ = pend.filter(p => !p.requiereGrua), gru = pend.filter(p => p.requiereGrua);
-  const prog = S.pqrs.filter(p => p.estado === 'Programada' && !p.jornadaId).sort((a, b) => (a.fechaProgramada || '').localeCompare(b.fechaProgramada || ''));
+  const atr = S.pqrs.filter(p => atrasada(p) && !p.jornadaId).sort(urg);
+  const prog = S.pqrs.filter(p => p.estado === 'Programada' && !p.jornadaId && !atrasada(p)).sort((a, b) => (a.fechaProgramada || '').localeCompare(b.fechaProgramada || ''));
   const chk = p => `<input type="checkbox" class="chk" data-sel="${esc(p.id)}" ${S.sel.has(p.id) ? 'checked' : ''} onclick="event.stopPropagation()" aria-label="Seleccionar">`;
   return `<h2>Programar atención</h2>
   <div class="note">Marque las PQR y elija la fecha. Las que requieren grúa se programan en la pestaña <a href="#grua">Grúa</a> como jornada.</div>
   <div class="bar" style="position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2"><label style="flex:0 1 220px;font-size:13.5px;color:var(--mut);font-weight:600">Fecha<input type="date" id="fprog" value="${hoy()}"></label>
-  <button class="pri" data-act="programar" style="align-self:flex-end">Programar las marcadas (${S.sel.size})</button>${gru.length ? `<span class="meta" style="align-self:flex-end">${gru.length} requieren grúa</span>` : ''}</div>
+  <button class="pri" data-act="programar" style="align-self:flex-end">Programar / reprogramar las marcadas (${S.sel.size})</button>${gru.length ? `<span class="meta" style="align-self:flex-end">${gru.length} requieren grúa</span>` : ''}</div>
+  ${atr.length ? `<h3 style="color:var(--red)">Atrasadas: programadas que no se atendieron (${atr.length})</h3><p class="note">Márquelas y elija la nueva fecha arriba, o use "Marcar todas las atrasadas".</p>
+  <div class="bar"><button class="sm" data-act="selAtr">Marcar todas las atrasadas</button></div><div class="list">${atr.map(p => item(p, chk(p))).join('')}</div>` : ''}
   <h3>Por programar con escalera (${esc_.length})</h3><div class="list">${esc_.map(p => item(p, chk(p))).join('') || '<p class="empty">Nada pendiente.</p>'}</div>
   <h3>Programadas con escalera (${prog.length})</h3><div class="list">${prog.map(p => item(p)).join('') || '<p class="empty">No hay programadas.</p>'}</div>`;
 }
@@ -350,6 +362,7 @@ function vGrua() {
   const card = j => { const ps = S.pqrs.filter(p => p.jornadaId === j.id); const at = ps.filter(p => p.estado === 'Atendida').length;
     return `<div class="item ${j.estado === 'Realizada' ? 'g' : 'a'}" data-j="${esc(j.id)}"><div class="l1"><b>${fmt(j.fecha)}</b><span class="tag">${esc(j.estado)}</span></div><div>${ps.length} PQR · ${at} atendidas</div>${j.notas ? `<div class="meta">${esc(j.notas)}</div>` : ''}</div>` };
   return `<h2>Jornadas de grúa canasta</h2>
+
   <div class="bar" style="position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2"><label style="flex:0 1 220px;font-size:13.5px;color:var(--mut);font-weight:600">Fecha de la jornada<input type="date" id="fjor" value="${hoy()}"></label>
   <button class="pri" data-act="jornada" style="align-self:flex-end">Crear jornada con las marcadas (${S.sel.size})</button></div>
   <h3>Requieren grúa sin programar (${sin.length})</h3><div class="list">${sin.map(p => item(p, chk(p))).join('') || '<p class="empty">Nada pendiente de grúa.</p>'}</div>
@@ -367,7 +380,7 @@ function vCuadrilla() {
     <div style="margin:6px 0">${esc(p.descripcion || p.tipoFalla || '')}</div>${grupoDe(p).length ? `<div class="meta">Incluye: ${grupoDe(p).map(q => esc(q.radicado) + ' (' + esc(ORIGEN[q.origen] || '') + ')').join(', ')}</div>` : ''}
     <div class="meta">${esc(p.radicado)} · programada ${fmt(p.fechaProgramada)}${p.peticionario && p.origen !== 'recorrido' ? ' · ' + esc(p.peticionario) : ''}${p.telefono ? ` · <a href="tel:${esc(p.telefono)}">${esc(p.telefono)}</a>` : ''}</div>
     <div class="bar" style="margin:10px 0 0"><a href="${esc(maps)}" target="_blank" rel="noopener"><button class="sm" type="button">Ver en mapa</button></a>${p.fotoKobo && /^https:\/\//.test(p.fotoKobo) ? `<a href="${esc(p.fotoKobo)}" target="_blank" rel="noopener"><button class="sm" type="button">Foto del recorrido</button></a>` : ''}
-    <span class="sp" style="flex:1"></span><button class="sm" data-nosol="${esc(p.id)}">No solucionada</button><button class="ok big" data-atendida="${esc(p.id)}">Atendida</button></div></div>` };
+    <span class="sp" style="flex:1"></span><button class="sm" data-nosol="${esc(p.id)}">Rechazar / no se pudo</button><button class="ok big" data-atendida="${esc(p.id)}">Atendida</button></div></div>` };
   return `<h2>Programadas</h2>${es('director') ? '<p class="note">Así ve la app la cuadrilla.</p>' : ''}
   <h3>Para hoy y atrasadas (${hoyL.length})</h3><div class="list">${hoyL.map(tarjeta).join('') || '<p class="empty">No hay nada programado para hoy.</p>'}</div>
   <h3>Próximos días (${prox.length})</h3><div class="list">${prox.map(tarjeta).join('') || '<p class="empty">Nada programado más adelante.</p>'}</div>`;
@@ -407,7 +420,7 @@ function bind() {
     m.querySelectorAll('[data-vinc]').forEach(e => e.onclick = async ev => { ev.stopPropagation(); const x = pares[+e.dataset.vinc]; e.disabled = true; try { await vincular(x.a, x.b); toast(x.a.radicado + ' y ' + x.b.radicado + ' vinculadas') } catch (err) { e.disabled = false; toast('No se pudo vincular: ' + (err.code || err.message)) } });
     m.querySelectorAll('[data-desc]').forEach(e => e.onclick = async ev => { ev.stopPropagation(); const x = pares[+e.dataset.desc]; e.disabled = true; try { await descartar(x.a, x.b) } catch (err) { e.disabled = false; toast('No se pudo guardar: ' + (err.code || err.message)) } }); }
 }
-const ACT = { radicar: () => formPqr(null), programar: programar, jornada: crearJornada, kobo: traerKobo, excel: exportarExcel, limpiar: limpiarFallas, interv: dlgInterv };
+const ACT = { selAtr: () => { S.pqrs.filter(p => atrasada(p) && !p.jornadaId).forEach(p => S.sel.add(p.id)); render() }, radicar: () => formPqr(null), programar: programar, jornada: crearJornada, kobo: traerKobo, excel: exportarExcel, limpiar: limpiarFallas, interv: dlgInterv };
 
 /* ---------------- diálogos ---------------- */
 function dlg(html) { $('#ovl').innerHTML = `<div class="ov"><div class="dlg">${html}</div></div>`; const o = $('#ovl .ov'); o.onclick = e => { if (e.target === o) cerrar() }; o.querySelectorAll('[data-x]').forEach(b => b.onclick = cerrar); document.onkeydown = e => { if (e.key === 'Escape') cerrar() }; return o }
@@ -444,12 +457,13 @@ function formPqr(p) {
   <label class="w">Coordenadas (opcional: "lat, lng" o enlace de Google Maps)<input name="gps" value="${tieneGps(p) ? p.lat + ', ' + p.lng : ''}" placeholder="5.198765, -74.893456"${dis}></label>
   <div class="w" id="sug"></div>
   <div class="w"><div style="font-size:13.5px;color:var(--mut);font-weight:600;margin-bottom:4px">¿La luminaria es LED?</div><div class="seg">${TECNO.map(t => `<label><input type="radio" name="tecnologia" value="${t}" ${p.tecnologia === t ? 'checked' : ''}${dis}> ${t}</label>`).join('')}</div>
-  <div class="meta" id="hgr" style="margin-top:6px"></div></div>
+  <div class="meta" id="hgr" style="margin-top:6px"></div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:15px;color:var(--ink);font-weight:400"><input type="checkbox" class="chk" name="gr" ${p.requiereGrua ? 'checked' : ''}${dis}> Requiere grúa (LED siempre; sodio si es de difícil acceso o con riesgo eléctrico)</label></div>
   <label class="w">Descripción<textarea name="descripcion"${dis}>${esc(p.descripcion)}</textarea></label>
   <datalist id="dlb">${barrios().map(b => `<option value="${esc(b)}">`).join('')}</datalist>
   <div class="acts w"><button type="button" data-x>Cancelar</button>${puede ? `<button class="pri">${nuevo ? 'Radicar' : 'Guardar'}</button>` : ''}</div></form>`);
   const fm = o.querySelector('#fp'), hg = o.querySelector('#hgr');
-  const upd = () => { const t = fm.querySelector('input[name=tecnologia]:checked')?.value; hg.textContent = t === 'LED' ? 'Quedará marcada "Requiere grúa" para la programación de grúa.' : '' };
+  const upd = () => { const t = fm.querySelector('input[name=tecnologia]:checked')?.value; if (t === 'LED' && fm.elements.gr) fm.elements.gr.checked = true; hg.textContent = t === 'LED' ? 'LED: va con grúa.' : '' };
   fm.querySelectorAll('input[name=tecnologia]').forEach(r => r.onchange = upd); upd();
   const origen = () => fm.querySelector('input[name=origen]:checked')?.value || p.origen;
   const updOrigen = () => { const i = origen() === 'interventoria'; fm.querySelectorAll('.sc').forEach(x => x.style.display = i ? 'none' : ''); const l = o.querySelector('#lre'); if (l) l.textContent = i ? 'No. requerimiento / oficio de interventoría' : 'Radicado externo (opcional)'; o.querySelector('h2').textContent = nuevo ? (i ? 'Radicar requerimiento de interventoría' : 'Radicar PQR') : o.querySelector('h2').textContent };
@@ -471,14 +485,14 @@ function formPqr(p) {
     else if (!d.peticionario && !esF) { b.disabled = false; toast('Escriba el nombre del peticionario'); return }
     try {
       if (nuevo) {
-        d.origen = org; d.estado = 'Recibida'; d.requiereGrua = d.tecnologia === 'LED'; d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
+        d.origen = org; d.estado = 'Recibida'; d.requiereGrua = d.tecnologia === 'LED' || !!fm.elements.gr?.checked; d.gruaDefinida = true; d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
         d.historial = [{ f: ahora(), u: S.nombre, t: 'Radicada' }];
         const r = await crearConRadicado(org === 'interventoria' ? 'INT' : 'PQR', d.fechaRecibido, d);
         for (const id of elegidas) { const q = S.pqrs.find(x => x.id === id); if (q) await vincular({ ...d, id: r.id, radicado: r.radicado }, q) }
         cerrar(); toast(r.radicado + ' radicada · vence ' + fmt(d.vence) + (elegidas.size ? ' · vinculada con ' + elegidas.size : ''));
       } else {
         for (const id of elegidas) { const q = S.pqrs.find(x => x.id === id); if (q) await vincular(p, q) }
-        if (d.tecnologia !== p.tecnologia && d.tecnologia === 'LED') d.requiereGrua = true;
+        d.requiereGrua = d.tecnologia === 'LED' || !!fm.elements.gr?.checked; d.gruaDefinida = true;
         d.plazo = plazoDe({ ...p, ...d }); d.vence = sumarHabiles(d.fechaRecibido, d.plazo); d.historial = hist(p, 'Datos editados'); d.actualizado = ahora();
         await updateDoc(doc(db, 'pqrs', p.id), d); cerrar(); toast('Cambios guardados');
       }
@@ -517,8 +531,8 @@ function verPqr(p) { if (!p) return; const s = sem(p), dir = es('director'), sta
   on('#edi', () => formPqr(p));
   on('#ate', () => dlgAtendida(p));
   on('#prg', async () => { const fx = o.querySelector('#fx'); const gr = fx.elements.gr.checked; const f = val(fx, 'fp');
-    try { if (gr && !p.jornadaId) { await updateDoc(doc(db, 'pqrs', p.id), { requiereGrua: true, historial: hist(p, 'Marcada para grúa: prográmela en una jornada'), actualizado: ahora() }); cerrar(); toast('Marcada para grúa. Prográmela en la pestaña Grúa.'); return }
-      for (const id of expandir([p.id])) { const q = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, requiereGrua: id === p.id ? gr : !!q.requiereGrua, motivoNoSolucion: '', historial: hist(q, 'Programada para el ' + fmt(f) + (id === p.id ? '' : ' (vinculada con ' + p.radicado + ')')), actualizado: ahora() }) }
+    try { if (gr && !p.jornadaId) { await updateDoc(doc(db, 'pqrs', p.id), { requiereGrua: true, gruaDefinida: true, historial: hist(p, 'Marcada para grúa: prográmela en una jornada'), actualizado: ahora() }); cerrar(); toast('Marcada para grúa. Prográmela en la pestaña Grúa.'); return }
+      for (const id of expandir([p.id])) { const q = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, requiereGrua: id === p.id ? gr : !!q.requiereGrua, gruaDefinida: true, motivoNoSolucion: '', historial: hist(q, 'Programada para el ' + fmt(f) + (id === p.id ? '' : ' (vinculada con ' + p.radicado + ')')), actualizado: ahora() }) }
       cerrar(); toast('Programada para el ' + fmt(f) + (grupoDe(p).length ? ' con sus vinculadas' : '')) } catch (e) { toast('No se pudo programar: ' + (e.code || e.message)) } });
   on('#anu', () => confirmar('¿Anular ' + p.radicado + '?', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Anulada', historial: hist(p, 'Anulada'), actualizado: ahora() })));
   on('#tra', () => confirmar('¿Marcar ' + p.radicado + ' como trasladada por competencia?', () => updateDoc(doc(db, 'pqrs', p.id), { estado: 'Trasladada', historial: hist(p, 'Trasladada por competencia'), actualizado: ahora() })));
@@ -536,10 +550,17 @@ function dlgAtendida(p) { if (!p) return;
     catch (err) { e.target.disabled = false; toast('No se pudo guardar: ' + (err.code || err.message)) } };
 }
 function dlgNoSol(p) { if (!p) return;
-  const o = dlg(`<h2>No solucionada · ${esc(p.radicado)}</h2><form class="f" id="fn"><label class="w">Motivo<select name="m">${opts(MOTIVOS, MOTIVOS[0])}</select></label><label class="w">Detalle (opcional)<input name="d"></label></form>
+  const o = dlg(`<h2>Rechazar / no se pudo · ${esc(p.radicado)}</h2><p class="meta">${esc(p.direccion || '')}</p><form class="f" id="fn"><label class="w">Motivo<select name="m">${opts(MOTIVOS, MOTIVOS[0])}</select></label><label class="w">Detalle (opcional)<input name="d" placeholder="Ej: poste muy alto, red de media tensión cerca"></label></form>
+  <p class="note" id="ngr">Con "Requiere grúa" vuelve al director marcada para la próxima jornada de grúa.</p>
   <div class="acts"><button data-x>Cancelar</button><button class="pri" id="ok">Guardar</button></div>`);
   o.querySelector('#ok').onclick = async e => { e.target.disabled = true; const fn = o.querySelector('#fn'); const m = val(fn, 'm') + (val(fn, 'd') ? ': ' + val(fn, 'd') : '');
-    try { await updateDoc(doc(db, 'pqrs', p.id), { estado: 'No solucionada', motivoNoSolucion: m, historial: hist(p, 'No solucionada · ' + m), actualizado: ahora() }); cerrar(); toast('Devuelta al director para reprogramar') }
+    const gr = val(fn, 'm') === 'Requiere grúa' && !p.jornadaId;
+    try { const ids = gr ? expandir([p.id]) : [p.id];
+      for (const id of ids) { const q = S.pqrs.find(x => x.id === id); if (!abierta(q)) continue;
+        const d = { estado: 'No solucionada', motivoNoSolucion: m, historial: hist(q, 'Rechazada por la cuadrilla · ' + m), actualizado: ahora() };
+        if (gr) Object.assign(d, datosGrua(q, true, 'Rechazada por la cuadrilla · ' + m), { estado: 'No solucionada', motivoNoSolucion: m, fechaProgramada: '' });
+        await updateDoc(doc(db, 'pqrs', id), d) }
+      cerrar(); toast(gr ? 'Devuelta: quedó para jornada de grúa' : 'Devuelta al director para reprogramar') }
     catch (err) { e.target.disabled = false; toast('No se pudo guardar: ' + (err.code || err.message)) } };
 }
 
@@ -549,7 +570,7 @@ async function programar() { const f = $('#fprog')?.value; const ids = expandir(
     S.sel.clear(); toast(ids.length + ' PQR programadas para el ' + fmt(f)); render() } catch (e) { toast('No se pudo programar: ' + (e.code || e.message)) } }
 async function crearJornada() { const f = $('#fjor')?.value; const ids = expandir([...S.sel]); if (!ids.length) { toast('Marque al menos una PQR'); return } if (!f) { toast('Elija la fecha'); return }
   try { const jref = doc(collection(db, 'jornadas')); await setDoc(jref, { fecha: f, estado: 'Programada', notas: '', creado: ahora() });
-    for (const id of ids) { const p = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, jornadaId: jref.id, requiereGrua: true, motivoNoSolucion: '', historial: hist(p, 'Programada en jornada de grúa del ' + fmt(f)), actualizado: ahora() }) }
+    for (const id of ids) { const p = S.pqrs.find(x => x.id === id); await updateDoc(doc(db, 'pqrs', id), { estado: 'Programada', fechaProgramada: f, jornadaId: jref.id, requiereGrua: true, gruaDefinida: true, motivoNoSolucion: '', historial: hist(p, 'Programada en jornada de grúa del ' + fmt(f)), actualizado: ahora() }) }
     S.sel.clear(); toast('Jornada de grúa del ' + fmt(f) + ' con ' + ids.length + ' PQR'); render() } catch (e) { toast('No se pudo crear la jornada: ' + (e.code || e.message)) } }
 function verJornada(j) { if (!j) return; const ps = S.pqrs.filter(p => p.jornadaId === j.id);
   const o = dlg(`<h2>Jornada de grúa · ${fmt(j.fecha)}</h2><div class="list">${ps.map(p => item(p)).join('') || '<p class="empty">Sin PQR.</p>'}</div>
@@ -590,7 +611,7 @@ async function traerKobo() {
       const led = /led/i.test(f.tecnologia || '');
       const d = { origen: 'recorrido', tipo: TIPO_FALLA, canal: 'Recorrido nocturno', fechaRecibido: f.fecha, direccion: limpiar(f.direccion), barrio: limpiar(f.barrio), codigo: limpiar(f.codigo).toUpperCase(),
         tecnologia: led ? 'LED' : (/sodio/i.test(f.tecnologia || '') ? 'Sodio' : 'No sabe'), tipoFalla: limpiar(f.tipoFalla), descripcion: 'Falla detectada en recorrido nocturno: ' + limpiar(f.tipoFalla || 'sin tipo'),
-        fotoKobo: f.foto || '', koboId: f.koboId, ...(typeof f.lat === 'number' && typeof f.lng === 'number' ? { lat: f.lat, lng: f.lng } : {}), estado: 'Recibida', requiereGrua: led, historial: [{ f: ahora(), u: S.nombre, t: 'Importada de Kobo (recorrido del ' + fmt(f.fecha) + ')' }] };
+        fotoKobo: f.foto || '', koboId: f.koboId, ...(typeof f.lat === 'number' && typeof f.lng === 'number' ? { lat: f.lat, lng: f.lng } : {}), estado: 'Recibida', requiereGrua: gruaPorRegla(f.tecnologia), gruaDefinida: true, historial: [{ f: ahora(), u: S.nombre, t: 'Importada de Kobo (recorrido del ' + fmt(f.fecha) + ')' }] };
       d.plazo = plazoDe(d); d.vence = sumarHabiles(d.fechaRecibido, d.plazo);
       const res = await crearConRadicado('REC', d.fechaRecibido, d, id); if (res) { n++; if (candidatos({ ...d, id }).length) conC++ } else rep++;
     }
@@ -630,7 +651,7 @@ function dlgInterv() {
         const id = ('int-' + x.oficio + '-' + x.sol).replace(/[^A-Za-z0-9-]/g, '-'); if (S.pqrs.some(p => p.id === id)) { rep++; continue }
         const led = /led/i.test(x.tec);
         const d = { origen: 'interventoria', tipo: TIPO_INT, canal: 'Remitido por interventoría', fechaRecibido: fr, radicadoExterno: x.oficio + ' · Sol. ' + x.sol, peticionario: 'Interventoría NEOAMBIENTAL',
-          direccion: x.ubic, barrio: (x.ubic.match(/(?:barrio|sector)\s+([^,]+)/i) || [])[1]?.trim() || '', codigo: '', tecnologia: led ? 'LED' : (/sodio/i.test(x.tec) ? 'Sodio' : 'No sabe'), requiereGrua: led,
+          direccion: x.ubic, barrio: (x.ubic.match(/(?:barrio|sector)\s+([^,]+)/i) || [])[1]?.trim() || '', codigo: '', tecnologia: led ? 'LED' : (/sodio/i.test(x.tec) ? 'Sodio' : 'No sabe'), requiereGrua: led, gruaDefinida: true,
           descripcion: (x.falla || 'Falla') + ' · ' + (x.tec || '') + (x.pot ? ' ' + x.pot + ' W' : '') + (x.informe ? ' · ' + x.informe : '') + (x.obs ? ' · ' + x.obs : ''), tipoFalla: x.falla,
           ...(!isNaN(x.lat) && !isNaN(x.lng) ? { lat: +x.lat.toFixed(6), lng: +x.lng.toFixed(6) } : {}), estado: 'Recibida', historial: [{ f: ahora(), u: S.nombre, t: 'Importada del oficio ' + x.oficio + ' (solicitud ' + x.sol + ')' }] };
         d.plazo = plazoDe(d); d.vence = sumarHabiles(fr, d.plazo);
